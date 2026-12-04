@@ -358,7 +358,7 @@ export class SorobanAdapter implements ChainAdapter {
    * and a refund with the same (shipment, event, counter) never share a receipt.
    */
   private idempotencyKey(
-    method: 'anchor' | 'release_escrow' | 'refund_escrow',
+    method: 'anchor' | 'deposit_escrow' | 'release_escrow' | 'refund_escrow',
     options: ChainSubmitOptions | undefined,
     shipmentId: string
   ): string | undefined {

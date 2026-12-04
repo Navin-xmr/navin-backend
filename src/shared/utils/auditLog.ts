@@ -8,6 +8,8 @@ export type AuditAction =
   | 'PROOF_UPLOADED'
   | 'TELEMETRY_ANCHORED'
   | 'SETTLEMENT_RELEASED'
+  | 'SETTLEMENT_ESCROW_DEPOSIT_SUBMITTED'
+  | 'SETTLEMENT_ESCROWED'
   | 'SETTLEMENT_REFUND_REQUESTED'
   | 'SETTLEMENT_REFUNDED'
   | 'ANOMALY_DETECTED'
@@ -43,6 +45,8 @@ function inferResource(action: AuditAction): string {
 
   if (
     action === 'SETTLEMENT_RELEASED' ||
+    action === 'SETTLEMENT_ESCROW_DEPOSIT_SUBMITTED' ||
+    action === 'SETTLEMENT_ESCROWED' ||
     action === 'SETTLEMENT_REFUND_REQUESTED' ||
     action === 'SETTLEMENT_REFUNDED'
   ) {
