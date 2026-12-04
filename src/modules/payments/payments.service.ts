@@ -16,7 +16,7 @@ import { getChainActorAddress, getChainAdapter } from '../../services/chain/fact
 import { generateDataHash } from '../../shared/utils/crypto.js';
 import { ShipmentStatus } from '../../shared/constants/shipments.js';
 import { Shipment } from '../shipments/shipments.model.js';
-import { amountToStroops } from './payments.reconciliation.js';
+import { amountToStroops, decimalToStroops } from './payments.reconciliation.js';
 
 function augmentPayment(payment: IPayment): IPayment & { explorerUrl?: string } {
   return {
@@ -402,4 +402,121 @@ export async function resolveSettlementDisputeService(
   });
 
   return augmentPayment(updated);
+}
+
+function mapDepositEscrowError(err: unknown): never {
+  if (err instanceof AppError) {
+    throw err;
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes('EscrowLocked')) {
+    throw new AppError(409, 'Chain contract error: EscrowLocked', ErrorCodes.CHAIN_ESCROW_LOCKED);
+  }
+  if (message.includes('InsufficientFunds')) {
+    throw new AppError(
+      422,
+      'Chain contract error: InsufficientFunds',
+      ErrorCodes.CHAIN_INSUFFICIENT_FUNDS
+    );
+  }
+  throw err;
+}
+
+/**
+ * P14-06 / #1022 — deposit escrow on-chain via `deposit_escrow(from, shipment_id, amount)`.
+ * Enforces exact 7-decimal stroop conversion with no floats, and deliberately leaves
+ * the payment status unchanged until chain confirmation (`reconcileEscrowDepositService`).
+ */
+export async function depositEscrowService(
+  paymentId: string,
+  input: { from: string; shipmentId: string; amount?: number | string; actorUserId?: string }
+) {
+  const payment = await paymentsRepo.getPaymentById(paymentId);
+  if (!payment) {
+    throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
+  }
+  if (payment.status === PaymentStatus.ESCROWED) {
+    throw new AppError(
+      409,
+      'Escrow is already locked for this payment',
+      ErrorCodes.CHAIN_ESCROW_LOCKED
+    );
+  }
+  if (payment.status === PaymentStatus.RELEASED || payment.status === PaymentStatus.REFUNDED) {
+    throw new AppError(
+      409,
+      'Escrow is already released or refunded',
+      ErrorCodes.PAYMENTS_ESCROW_FINAL
+    );
+  }
+
+  const stroops = decimalToStroops(input.amount ?? payment.amount);
+  const adapter = getChainAdapter();
+  if (!adapter.depositEscrow) {
+    throw new AppError(502, 'Chain adapter has no deposit method', ErrorCodes.CHAIN_UNKNOWN);
+  }
+
+  let receipt;
+  try {
+    receipt = await adapter.depositEscrow({
+      from: input.from,
+      shipment_id: input.shipmentId,
+      amount: stroops.toString(),
+    });
+  } catch (err) {
+    mapDepositEscrowError(err);
+  }
+
+  auditLog({
+    userId: input.actorUserId ?? 'system',
+    action: 'SETTLEMENT_ESCROW_DEPOSIT_SUBMITTED',
+    resourceId: paymentId,
+    timestamp: new Date(),
+    metadata: {
+      txHash: receipt.txHash,
+      shipmentId: input.shipmentId,
+      amountStroops: stroops.toString(),
+    },
+  });
+
+  return receipt;
+}
+
+/**
+ * Reconcile a confirmed `deposit_escrow` / `esc_init` chain event into the payment record.
+ * Transitions payment status to `ESCROWED` only after verifying exact stroop match.
+ */
+export async function reconcileEscrowDepositService(input: {
+  shipmentId: string;
+  amount: string;
+  txHash: string;
+  actorUserId?: string;
+}) {
+  const payment = await paymentsRepo.getPaymentByShipmentId(input.shipmentId);
+  if (!payment) {
+    throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
+  }
+  if (amountToStroops(payment.amount) !== BigInt(input.amount)) {
+    throw new AppError(
+      502,
+      'Deposit amount does not match the on-chain amount',
+      ErrorCodes.CHAIN_INVALID_AMOUNT,
+      { stored: payment.amount, chain: input.amount }
+    );
+  }
+
+  const updated = await updatePaymentStatusService(payment._id.toString(), {
+    status: PaymentStatus.ESCROWED,
+    stellarTxHash: input.txHash,
+  });
+
+  auditLog({
+    userId: input.actorUserId ?? 'system',
+    action: 'SETTLEMENT_ESCROWED',
+    resourceId: payment._id.toString(),
+    timestamp: new Date(),
+    metadata: { txHash: input.txHash, amount: input.amount },
+  });
+
+  return updated;
 }

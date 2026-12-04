@@ -33,9 +33,44 @@ export function stroopsTo7Decimal(stroops: string | bigint): number {
   return Number(big) / Number(STROOPS_PER_XLM);
 }
 
+/** Convert a 7-decimal token amount to stroops (exact integer, no floats). */
+export function decimalToStroops(amount: number | string): bigint {
+  if (typeof amount === 'number') {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new AppError(
+        400,
+        'Amount must be a positive finite number',
+        ErrorCodes.CHAIN_INVALID_AMOUNT
+      );
+    }
+  }
+  const raw = (typeof amount === 'number' ? amount.toString() : amount).trim();
+  if (!/^\d+(\.\d+)?$/.test(raw)) {
+    throw new AppError(
+      400,
+      'Amount must be a positive decimal string with at most 7 decimal places',
+      ErrorCodes.CHAIN_INVALID_AMOUNT
+    );
+  }
+  const [whole, fracRaw = ''] = raw.split('.');
+  const frac = fracRaw.replace(/0+$/, '');
+  if (frac.length > 7) {
+    throw new AppError(
+      400,
+      'Amount exceeds 7 decimal places for Stellar token',
+      ErrorCodes.CHAIN_INVALID_AMOUNT
+    );
+  }
+  const stroops = BigInt(whole) * STROOPS_PER_XLM + BigInt(frac.padEnd(7, '0'));
+  if (stroops <= 0n) {
+    throw new AppError(400, 'Amount must be greater than zero', ErrorCodes.CHAIN_INVALID_AMOUNT);
+  }
+  return stroops;
+}
+
 /** Convert a 7-decimal XLM amount to stroops (exact integer). */
 export function amountToStroops(amount: number): bigint {
-  return BigInt(Math.round(amount * Number(STROOPS_PER_XLM)));
+  return decimalToStroops(amount);
 }
 
 export interface EscrowReconcileAlert {

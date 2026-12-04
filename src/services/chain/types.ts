@@ -24,6 +24,7 @@ import type {
   ChainEventDecodeFailure,
   ChainFunctionName,
   ConfirmDeliveryArgs,
+  DepositEscrowArgs,
   RefundEscrowArgs,
   CreateShipmentArgs,
   RaiseDisputeArgs,
@@ -79,6 +80,14 @@ export interface ChainSubmitOptions {
 
 /** Input for `refund_escrow(caller, shipment_id)` — spec-validated shape (P14-08). */
 export type RefundEscrowInput = RefundEscrowArgs;
+
+/** Input for `deposit_escrow(from, shipment_id, amount)` (P14-06). */
+export type DepositEscrowInput = DepositEscrowArgs;
+
+export interface DepositEscrowResult extends ChainTxReceipt {
+  shipmentId: string;
+  amountStroops: string;
+}
 
 /**
  * Input for `update_status(caller, shipment_id, new_status, data_hash)`.
@@ -232,6 +241,16 @@ export interface ChainAdapter {
    * @throws {AppError} ERR_CHAIN_* on rejection.
    */
   refundEscrow?(input: RefundEscrowInput, options?: ChainSubmitOptions): Promise<RefundResult>;
+
+  /**
+   * Deposit escrow funds for a shipment (`deposit_escrow`, P14-06).
+   * @throws {AppError} ERR_CHAIN_* on rejection (e.g. ERR_CHAIN_ESCROW_LOCKED,
+   * ERR_CHAIN_INSUFFICIENT_FUNDS).
+   */
+  depositEscrow?(
+    input: DepositEscrowInput,
+    options?: ChainSubmitOptions
+  ): Promise<DepositEscrowResult>;
 
   /**
    * Update a shipment's on-chain status (`update_status`).

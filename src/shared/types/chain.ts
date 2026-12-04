@@ -161,6 +161,17 @@ export const ReleaseEscrowArgsSchema = z
   .strict();
 
 /**
+ * `deposit_escrow(from: Address, shipment_id: u64 | Symbol, amount: i128)` — auth: `from` (P14-06).
+ */
+export const DepositEscrowArgsSchema = z
+  .object({
+    from: AddressSchema,
+    shipment_id: z.union([SymbolSchema, U64Schema]),
+    amount: PositiveI128Schema,
+  })
+  .strict();
+
+/**
  * `create_shipment(sender: Address, receiver: Address, carrier: Address,
  *  data_hash: BytesN<32>, payment_milestones: Vec<i128>, deadline: u64) -> u64`
  * — auth: `sender` (#1037).
@@ -362,6 +373,7 @@ export const ChainFunctionArgsSchemas = {
 export type AnchorArgs = z.infer<typeof AnchorArgsSchema>;
 export type InitEscrowArgs = z.infer<typeof InitEscrowArgsSchema>;
 export type ReleaseEscrowArgs = z.infer<typeof ReleaseEscrowArgsSchema>;
+export type DepositEscrowArgs = z.infer<typeof DepositEscrowArgsSchema>;
 export type CreateShipmentArgs = z.infer<typeof CreateShipmentArgsSchema>;
 export type RaiseDisputeArgs = z.infer<typeof RaiseDisputeArgsSchema>;
 export type ResolveDisputeArgs = z.infer<typeof ResolveDisputeArgsSchema>;

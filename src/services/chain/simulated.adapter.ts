@@ -44,6 +44,7 @@ import {
   Bytes32HexSchema,
   CHAIN_EVENT_NAMES,
   CreateShipmentArgsSchema,
+  DepositEscrowArgsSchema,
   RaiseDisputeArgsSchema,
   ResolveDisputeArgsSchema,
   SymbolSchema,
@@ -67,6 +68,8 @@ import type {
   ConfirmDeliveryResult,
   CreateShipmentInput,
   CreateShipmentResult,
+  DepositEscrowInput,
+  DepositEscrowResult,
   EscrowResult,
   RaiseDisputeInput,
   ReadContractVersionResult,
@@ -93,6 +96,7 @@ const RELEASE_KEY_PREFIX = 'release:';
 const REFUND_KEY_PREFIX = 'refund:';
 const SHIPMENT_KEY_PREFIX = 'shipment:';
 const DISPUTE_KEY_PREFIX = 'dispute:';
+const DEPOSIT_KEY_PREFIX = 'deposit:';
 const RESOLVE_KEY_PREFIX = 'resolve:';
 const ROLE_KEY_PREFIX = 'role:';
 const STATUS_KEY_PREFIX = 'status:';
@@ -352,6 +356,38 @@ export class SimulatedAdapter implements ChainAdapter {
       refundDigest
     );
     return { txHash: hash, ledger, simulated: true, shipmentId: input.shipment_id };
+  }
+
+  depositEscrow(input: DepositEscrowInput): Promise<DepositEscrowResult> {
+    return instrumentSubmission('deposit_escrow', () => this.doDepositEscrow(input));
+  }
+
+  private async doDepositEscrow(input: DepositEscrowInput): Promise<DepositEscrowResult> {
+    const parsed = DepositEscrowArgsSchema.safeParse(input);
+    if (!parsed.success) {
+      throw chainError(
+        400,
+        parsed.error.issues[0]?.message ?? 'Invalid deposit_escrow arguments',
+        ErrorCodes.CHAIN_INVALID_AMOUNT
+      );
+    }
+    const digest = generateDataHash({
+      from: parsed.data.from,
+      shipment_id: parsed.data.shipment_id,
+      amount: parsed.data.amount,
+      kind: 'deposit_escrow',
+    });
+    const { hash, ledger } = await this.submitManageData(
+      `${DEPOSIT_KEY_PREFIX}${parsed.data.shipment_id}`,
+      digest
+    );
+    return {
+      txHash: hash,
+      ledger,
+      simulated: true,
+      shipmentId: parsed.data.shipment_id,
+      amountStroops: parsed.data.amount,
+    };
   }
 
   async updateStatus(input: UpdateStatusInput): Promise<UpdateStatusResult> {
