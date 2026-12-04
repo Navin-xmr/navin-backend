@@ -23,6 +23,7 @@ import {
   AddressSchema,
   Bytes32HexSchema,
   CreateShipmentArgsSchema,
+  DepositEscrowArgsSchema,
   RaiseDisputeArgsSchema,
   ResolveDisputeArgsSchema,
   SymbolSchema,
@@ -65,6 +66,8 @@ import type {
   ChainTxReceipt,
   CreateShipmentInput,
   CreateShipmentResult,
+  DepositEscrowInput,
+  DepositEscrowResult,
   EscrowResult,
   RaiseDisputeInput,
   ReadContractVersionResult,
@@ -298,13 +301,64 @@ export class SorobanAdapter implements ChainAdapter {
     });
   }
 
+  depositEscrow(
+    input: DepositEscrowInput,
+    options?: ChainSubmitOptions
+  ): Promise<DepositEscrowResult> {
+    return instrumentSubmission('deposit_escrow', () => this.doDepositEscrow(input, options));
+  }
+
+  private async doDepositEscrow(
+    input: DepositEscrowInput,
+    options?: ChainSubmitOptions
+  ): Promise<DepositEscrowResult> {
+    const parsed = DepositEscrowArgsSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new AppError(
+        400,
+        parsed.error.issues[0]?.message ?? 'Invalid deposit_escrow arguments',
+        ErrorCodes.CHAIN_INVALID_AMOUNT
+      );
+    }
+
+    const contract = this.getContract();
+    const key = this.idempotencyKey(
+      'deposit_escrow',
+      options,
+      options?.shipmentId ?? parsed.data.shipment_id
+    );
+
+    return this.submitOnce(key, async () => {
+      await this.preflight({});
+      const shipmentArg = /^\d+$/.test(parsed.data.shipment_id)
+        ? nativeToScVal(BigInt(parsed.data.shipment_id), { type: 'u64' })
+        : nativeToScVal(parsed.data.shipment_id, { type: 'symbol' });
+      const op = contract.call(
+        'deposit_escrow',
+        new Address(parsed.data.from).toScVal(),
+        shipmentArg,
+        nativeToScVal(BigInt(parsed.data.amount), { type: 'i128' })
+      );
+      const { txHash, ledger } = await serializeSubmission(this.signer().publicKey(), () =>
+        this.submitWithRetry(op)
+      );
+      return {
+        txHash,
+        ledger,
+        simulated: false,
+        shipmentId: parsed.data.shipment_id,
+        amountStroops: parsed.data.amount,
+      };
+    });
+  }
+
   /**
    * Idempotency key for a submission, or undefined when the caller gave no
    * event identity. The method name is part of the key so an anchor, a release
    * and a refund with the same (shipment, event, counter) never share a receipt.
    */
   private idempotencyKey(
-    method: 'anchor' | 'release_escrow' | 'refund_escrow',
+    method: 'anchor' | 'deposit_escrow' | 'release_escrow' | 'refund_escrow',
     options: ChainSubmitOptions | undefined,
     shipmentId: string
   ): string | undefined {
