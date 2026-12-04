@@ -1,4 +1,5 @@
 import pino from 'pino';
+import { redactStellarSecrets } from './redact.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 // pino-pretty spawns a worker thread per logger instance. Under Jest every
@@ -20,20 +21,32 @@ export const logger = pino({
   level: process.env.LOG_LEVEL ?? (isProd ? 'info' : 'debug'),
   base: undefined,
   timestamp: pino.stdTimeFunctions.isoTime,
-  redact: isProd
-    ? {
-        paths: [
-          'req.headers.authorization',
-          'req.body.password',
-          'req.body.token',
-          'password',
-          'token',
-          'secret',
-          'stack',
-        ],
-        remove: true,
-      }
-    : undefined,
+  redact: {
+    paths: [
+      'req.headers.authorization',
+      'req.body.password',
+      'req.body.token',
+      'password',
+      'token',
+      'secret',
+      'secretKey',
+      'stellarSecretKey',
+      'STELLAR_SECRET_KEY',
+      'STELLAR_PREVIOUS_SECRET_KEY',
+      'STELLAR_CHANNEL_SECRET_KEYS',
+      ...(isProd ? ['stack'] : []),
+    ],
+    remove: true,
+  },
+  serializers: {
+    err(err: Error) {
+      return {
+        type: err.name,
+        message: redactStellarSecrets(err.message ?? ''),
+        ...(err.stack ? { stack: redactStellarSecrets(err.stack) } : {}),
+      };
+    },
+  },
   transport:
     isProd || isTest
       ? undefined
