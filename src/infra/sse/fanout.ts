@@ -20,7 +20,8 @@ import type {
   TelemetryUpdatePayload,
 } from '../../shared/types/socketEvents.js';
 
-async function getUserIdsForShipment(shipmentId: string): Promise<string[]> {
+/** User ids of every member of the organizations that own the shipment. */
+export async function getUserIdsForShipment(shipmentId: string): Promise<string[]> {
   const shipment = await Shipment.findById(shipmentId)
     .select({ enterpriseId: 1, logisticsId: 1 })
     .lean<{
