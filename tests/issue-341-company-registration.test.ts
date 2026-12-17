@@ -7,52 +7,62 @@ const mockIsTokenBlocked = jest.fn();
 // Track in-memory data
 const users: Record<string, unknown>[] = [];
 const organizations: Record<string, unknown>[] = [];
+let userCreateFailure: Error | undefined;
 
 await jest.unstable_mockModule('../src/modules/users/users.model.js', () => {
   const UserModel = {
     findOne: ({ email }: { email: string }) =>
       Promise.resolve(users.find(u => u.email === email) ?? null),
     findById: (id: string) => Promise.resolve(users.find(u => u._id === id) ?? null),
-    create: jest.fn().mockImplementation(async (data: Record<string, unknown> | Record<string, unknown>[], _options?: unknown) => {
-      // Handle both single object and array (for transactions)
-      const isArray = Array.isArray(data);
-      const docs = isArray ? data : [data];
+    create: jest
+      .fn()
+      .mockImplementation(
+        async (data: Record<string, unknown> | Record<string, unknown>[], _options?: unknown) => {
+          if (userCreateFailure) throw userCreateFailure;
+          const isArray = Array.isArray(data);
+          const docs = isArray ? data : [data];
 
-      const created = docs.map((doc, idx) => ({
-        _id: `user-${Date.now()}-${idx}`,
-        ...doc,
-        toJSON: function () {
-          const { passwordHash, ...rest } = this;
-          return rest;
-        },
-      }));
+          const created = docs.map((doc, idx) => ({
+            _id: `user-${Date.now()}-${idx}`,
+            ...doc,
+            toJSON: function () {
+              return Object.fromEntries(
+                Object.entries(this).filter(([key]) => key !== 'passwordHash')
+              );
+            },
+          }));
 
-      users.push(...created);
-      return isArray ? created : created[0];
-    }),
-    startSession: jest.fn().mockResolvedValue({
-      startTransaction: jest.fn(),
-      commitTransaction: jest.fn(),
-      abortTransaction: jest.fn(),
-      endSession: jest.fn(),
-    }),
+          users.push(...created);
+          return isArray ? created : created[0];
+        }
+      ),
   };
 
   const OrganizationModel = {
     findOne: ({ name }: { name: string }) =>
       Promise.resolve(organizations.find(o => o.name === name) ?? null),
     findById: (id: string) => Promise.resolve(organizations.find(o => o._id === id) ?? null),
-    create: jest.fn().mockImplementation(async (data: Record<string, unknown> | Record<string, unknown>[], _options?: unknown) => {
-      const isArray = Array.isArray(data);
-      const docs = isArray ? data : [data];
+    create: jest
+      .fn()
+      .mockImplementation(
+        async (data: Record<string, unknown> | Record<string, unknown>[], _options?: unknown) => {
+          const isArray = Array.isArray(data);
+          const docs = isArray ? data : [data];
 
-      const created = docs.map((doc, idx) => ({
-        _id: `org-${Date.now()}-${idx}`,
-        ...doc,
-      }));
+          const created = docs.map((doc, idx) => ({
+            _id: `org-${Date.now()}-${idx}`,
+            ...doc,
+          }));
 
-      organizations.push(...created);
-      return isArray ? created : created[0];
+          organizations.push(...created);
+          return isArray ? created : created[0];
+        }
+      ),
+    deleteOne: jest.fn().mockImplementation(async ({ _id }: { _id: string }) => {
+      const index = organizations.findIndex(organization => organization._id === _id);
+      if (index < 0) return { deletedCount: 0 };
+      organizations.splice(index, 1);
+      return { deletedCount: 1 };
     }),
   };
 
@@ -90,6 +100,7 @@ describe('#341 - Company Registration', () => {
   beforeEach(() => {
     users.length = 0;
     organizations.length = 0;
+    userCreateFailure = undefined;
     jest.clearAllMocks();
   });
 
@@ -112,7 +123,7 @@ describe('#341 - Company Registration', () => {
     expect(result.user.name).toBe('John Admin');
     expect(result.user.role).toBe('ADMIN');
     expect(result.user.id).toBeDefined();
-    
+
     // Verify token contains organization context
     const decoded = jwt.verify(result.token, jwtSecret) as Record<string, unknown>;
     expect(decoded.role).toBe('ADMIN');
@@ -132,6 +143,28 @@ describe('#341 - Company Registration', () => {
 
     // Verify user was created
     expect(users).toHaveLength(1);
+  });
+
+  it('rolls back the organization when admin creation fails without a transaction', async () => {
+    userCreateFailure = new Error('standalone MongoDB user write failed');
+
+    await expect(
+      registerCompany({
+        companyName: 'Rollback Corp',
+        industry: 'Logistics',
+        country: 'US',
+        companySize: '10-50',
+        adminName: 'Admin',
+        email: 'admin@rollback.test',
+        password: 'SecurePassword123',
+      })
+    ).rejects.toMatchObject({
+      statusCode: 500,
+      code: 'ERR_INTERNAL_SERVER_ERROR',
+    });
+
+    expect(organizations).toHaveLength(0);
+    expect(users).toHaveLength(0);
   });
 
   it('should return 409 for duplicate email', async () => {
@@ -160,6 +193,7 @@ describe('#341 - Company Registration', () => {
       expect.fail('Should have thrown EMAIL_TAKEN error');
     } catch (err) {
       const error = err as AppError;
+      expect(error).toBeInstanceOf(AppError);
       expect(error.statusCode).toBe(409);
       expect(error.code).toBe('EMAIL_TAKEN');
     }
@@ -191,6 +225,7 @@ describe('#341 - Company Registration', () => {
       expect.fail('Should have thrown DUPLICATE_KEY error');
     } catch (err) {
       const error = err as AppError;
+      expect(error).toBeInstanceOf(AppError);
       expect(error.statusCode).toBe(409);
       expect(error.code).toBe('DUPLICATE_KEY');
     }
@@ -209,7 +244,7 @@ describe('#341 - Company Registration', () => {
         password: 'SecurePassword123',
       });
       expect.fail('Should have thrown validation error');
-    } catch (err) {
+    } catch {
       // Zod validation error at middleware level - service gets valid input
       // This test would be caught by validateRequest middleware in actual HTTP context
       // For service-level test, we can verify input requirements
@@ -219,10 +254,8 @@ describe('#341 - Company Registration', () => {
   it('should validate password minimum length (400)', async () => {
     // Password less than 8 characters would be rejected by Zod validation middleware
     // Service assumes validated input, but we can test this at the schema level
-    const { RegisterCompanyBodySchema } = await import(
-      '../src/modules/auth/auth.validation.js'
-    );
-    
+    const { RegisterCompanyBodySchema } = await import('../src/modules/auth/auth.validation.js');
+
     const invalidInput = {
       companyName: 'Test Corp',
       industry: 'Tech',

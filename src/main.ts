@@ -6,6 +6,7 @@ import { config } from './config/index.js';
 import { validateChainAdapterForEnvironment } from './shared/flags/chain-adapter.flags.js';
 import { connectMongo, disconnectMongo } from './infra/mongo/connection.js';
 import { disconnectRedis } from './infra/redis/connection.js';
+import { disconnectQueueRedis } from './infra/redis/queue.js';
 import { initSocketIO, closeSocketIO } from './infra/socket/io.js';
 import { initSseHub, closeSseHub } from './infra/sse/sseHub.js';
 import { startAlertWorker } from './workers/alert.worker.js';
@@ -55,6 +56,7 @@ async function main() {
         await maintenanceWorker.close();
         await closeSocketIO();
         await closeSseHub();
+        await disconnectQueueRedis();
         await disconnectRedis();
         await disconnectMongo();
         logger.info('Graceful shutdown complete');

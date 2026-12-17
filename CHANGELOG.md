@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Standalone-safe company registration with compensating organization rollback when admin-user creation fails (#1135).
+- Dedicated chain outbox and webhook worker startup scripts and Compose services, including stale outbox lease recovery (#1136, #1137).
+- BullMQ-backed alert production and notification dispatch for queued shipment alerts (#1138).
 - Soroban preflight simulation error mapping for contract failures, missing authorization,
   insufficient resource budget and missing trustlines; failed simulations retain raw RPC
   details and never call `sendTransaction` (#1016).

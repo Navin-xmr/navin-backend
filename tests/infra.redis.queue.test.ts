@@ -39,26 +39,22 @@ describe('infra/redis/queue', () => {
     expect(queue1).toBe(queue2);
   });
 
-  it('pushes alert jobs to alert_queue', async () => {
+  it('pushes alert jobs through the BullMQ alert queue', async () => {
     const queueMod = await import('../src/infra/redis/queue.js');
+    const queue = queueMod.getAlertQueue() as unknown as {
+      add: (...args: unknown[]) => Promise<unknown>;
+    };
+    const addSpy = jest.spyOn(queue, 'add');
 
-    await queueMod.pushAlertJob({
+    const payload = {
       shipmentId: 's1',
       type: 'TEMP',
       severity: 'HIGH',
       message: 'Too hot',
-    });
-
-    // Read back through the shared connection client — the same in-memory
-    // instance pushAlertJob writes to in NODE_ENV=test.
-    const { getRedisClient } = await import('../src/infra/redis/connection.js');
-    const client = getRedisClient() as unknown as {
-      lrange: (key: string, start: number, stop: number) => Promise<string[]>;
     };
-    const items = await client.lrange('alert_queue', 0, -1);
-    expect(items).toContain(
-      JSON.stringify({ shipmentId: 's1', type: 'TEMP', severity: 'HIGH', message: 'Too hot' })
-    );
+    await queueMod.pushAlertJob(payload);
+
+    expect(addSpy).toHaveBeenCalledWith('alert', payload);
   });
 
   it('pushes stellar anchor jobs with retry/backoff options', async () => {

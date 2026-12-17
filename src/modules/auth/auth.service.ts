@@ -327,13 +327,13 @@ export async function resetPassword(token: string, newPassword: string): Promise
 }
 
 /**
- * Self-service company registration: creates both an Organization (type: ENTERPRISE)
- * and the first admin user in a single atomic operation.
+ * Self-service company registration: creates an Organization (type: ENTERPRISE)
+ * and its first admin user, removing the organization if user creation fails.
  *
  * @param {RegisterCompanyInput} input - Company and admin user details.
  * @returns {Promise<{user: {id: string; email: string; name: string; role: string}; token: string}>} The created admin user and JWT token.
- * @throws {AppError} 409 if email or organization name already exists.
- * @throws {AppError} 400 for validation failures.
+ * @throws {AppError} 409 if the email or organization name already exists.
+ * @throws {AppError} 500 if registration fails or the compensating rollback fails.
  */
 export async function registerCompany(input: {
   companyName: string;
@@ -344,62 +344,73 @@ export async function registerCompany(input: {
   email: string;
   password: string;
 }) {
-  // Start a MongoDB session for transaction
-  const session = await UserModel.startSession();
-  session.startTransaction();
-
+  let organizationId: string | undefined;
   try {
-    // Check if email already exists
     const existingUser = await UserModel.findOne({ email: input.email });
     if (existingUser) {
       throw new AppError(409, 'Email already in use', 'EMAIL_TAKEN');
     }
 
-    // Check if organization name already exists
     const existingOrg = await OrganizationModel.findOne({ name: input.companyName });
     if (existingOrg) {
       throw new AppError(409, 'Organization name already exists', 'DUPLICATE_KEY');
     }
 
-    // Create organization with settings
-    const organization = await OrganizationModel.create(
-      [
-        {
-          name: input.companyName,
-          type: OrganizationType.ENTERPRISE,
-          settings: {
-            industry: input.industry,
-            country: input.country,
-            companySize: input.companySize,
-          },
-        },
-      ],
-      { session }
-    );
+    const organization = await OrganizationModel.create({
+      name: input.companyName,
+      type: OrganizationType.ENTERPRISE,
+      settings: {
+        industry: input.industry,
+        country: input.country,
+        companySize: input.companySize,
+      },
+    });
 
-    const orgId = organization[0]._id;
+    const orgId = organization._id;
+    organizationId = orgId.toString();
+    let createdUser;
+    try {
+      const hashedPassword = await bcrypt.hash(input.password, 10);
+      createdUser = await UserModel.create({
+        email: input.email,
+        name: input.adminName,
+        passwordHash: hashedPassword,
+        role: UserRole.ADMIN,
+        organizationId: orgId,
+      });
+    } catch (error) {
+      try {
+        const rollback = await OrganizationModel.deleteOne({ _id: orgId });
+        if (rollback.deletedCount !== 1) {
+          throw new AppError(
+            500,
+            'Company registration failed and organization rollback was unsuccessful',
+            'ERR_INTERNAL_SERVER_ERROR'
+          );
+        }
+      } catch (rollbackError) {
+        logger.error(
+          { err: rollbackError, organizationId: orgId.toString() },
+          'Failed to roll back organization after company registration failed'
+        );
+        throw new AppError(
+          500,
+          'Company registration failed and organization rollback was unsuccessful',
+          'ERR_INTERNAL_SERVER_ERROR'
+        );
+      }
 
-    // Create admin user with password hash
-    const hashedPassword = await bcrypt.hash(input.password, 10);
-    const user = await UserModel.create(
-      [
-        {
-          email: input.email,
-          name: input.adminName,
-          passwordHash: hashedPassword,
-          role: UserRole.ADMIN,
-          organizationId: orgId,
-        },
-      ],
-      { session }
-    );
+      if (error instanceof AppError) throw error;
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
+        throw new AppError(409, 'Email already in use', 'EMAIL_TAKEN');
+      }
+      logger.error(
+        { err: error, organizationId: orgId.toString() },
+        'Company admin creation failed; organization rolled back'
+      );
+      throw new AppError(500, 'Company registration failed', 'ERR_INTERNAL_SERVER_ERROR');
+    }
 
-    // Commit transaction
-    await session.commitTransaction();
-
-    const createdUser = user[0];
-
-    // Generate JWT token with organization context
     const { token } = generateToken({
       userId: createdUser._id.toString(),
       role: UserRole.ADMIN,
@@ -418,10 +429,12 @@ export async function registerCompany(input: {
       token,
     };
   } catch (error) {
-    await session.abortTransaction();
-    throw error;
-  } finally {
-    await session.endSession();
+    if (error instanceof AppError) throw error;
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
+      throw new AppError(409, 'Organization name already exists', 'DUPLICATE_KEY');
+    }
+    logger.error({ err: error, organizationId }, 'Company registration failed');
+    throw new AppError(500, 'Company registration failed', 'ERR_INTERNAL_SERVER_ERROR');
   }
 }
 

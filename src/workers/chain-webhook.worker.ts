@@ -1,8 +1,9 @@
 import '../loadEnv.js';
 import { Worker, type Job } from 'bullmq';
-import { connectMongo } from '../infra/mongo/connection.js';
-import { pushChainWebhookDeadLetter } from '../infra/redis/queue.js';
-import { getBullMQConnection } from '../infra/redis/connection.js';
+import { pathToFileURL } from 'node:url';
+import { connectMongo, disconnectMongo } from '../infra/mongo/connection.js';
+import { disconnectQueueRedis, pushChainWebhookDeadLetter } from '../infra/redis/queue.js';
+import { disconnectRedis, getBullMQConnection } from '../infra/redis/connection.js';
 import { config } from '../config/index.js';
 import { deliverChainWebhook } from '../modules/webhooks/chainWebhook.service.js';
 import { logger } from '../shared/logger/logger.js';
@@ -46,8 +47,8 @@ async function processDelivery(job: Job<ChainWebhookJobData>): Promise<void> {
   await deliverChainWebhook(job.data);
 }
 
-async function startWorker(): Promise<void> {
-  await connectMongo(config.mongoUri);
+/** Starts the BullMQ consumer; the standalone entrypoint owns its DB lifecycle. */
+export function startChainWebhookWorker(): Worker<ChainWebhookJobData> {
   const worker = new Worker<ChainWebhookJobData>('chain_webhook_queue', processDelivery, {
     connection: getBullMQConnection(),
     concurrency: 10,
@@ -61,15 +62,39 @@ async function startWorker(): Promise<void> {
   worker.on('error', error => logger.error({ err: error }, 'Chain webhook worker error'));
 
   logger.info('Chain webhook delivery worker started');
-  const shutdown = async () => {
-    await worker.close();
-    process.exit(0);
-  };
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+  return worker;
 }
 
-startWorker().catch(error => {
-  logger.error({ err: error }, 'Failed to start chain webhook worker');
-  process.exit(1);
-});
+async function runStandalone(): Promise<void> {
+  await connectMongo(config.mongoUri);
+  const worker = startChainWebhookWorker();
+  let shuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info({ signal }, 'Chain webhook worker shutting down');
+    await worker.close();
+    await disconnectQueueRedis();
+    await disconnectRedis();
+    await disconnectMongo();
+  };
+  process.once('SIGTERM', () => {
+    void shutdown('SIGTERM').catch(err => {
+      logger.error({ err }, 'Chain webhook worker shutdown failed');
+      process.exitCode = 1;
+    });
+  });
+  process.once('SIGINT', () => {
+    void shutdown('SIGINT').catch(err => {
+      logger.error({ err }, 'Chain webhook worker shutdown failed');
+      process.exitCode = 1;
+    });
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runStandalone().catch(error => {
+    logger.error({ err: error }, 'Failed to start chain webhook worker');
+    process.exitCode = 1;
+  });
+}

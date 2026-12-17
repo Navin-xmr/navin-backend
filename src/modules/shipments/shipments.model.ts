@@ -1,6 +1,7 @@
 import { Schema, model, Types } from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
-import { IShipment, ShipmentStatus } from '../../shared/types/shipment.js';
+import { ShipmentStatus } from '../../shared/types/shipment.js';
+import type { IShipment } from '../../shared/types/shipment.js';
 
 const MilestoneSchema = new Schema({
   name: { type: String, required: true },
@@ -60,6 +61,7 @@ const ShipmentSchema = new Schema(
         idempotencyKey: { type: String, required: true },
         attempts: { type: Number, default: 0 },
         availableAt: { type: Date, default: Date.now },
+        processingAt: { type: Date },
         lastError: { type: String },
         txHash: { type: String },
         ledger: { type: Number },
