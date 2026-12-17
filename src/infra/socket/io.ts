@@ -24,6 +24,7 @@ import {
   safeFanout,
 } from '../sse/fanout.js';
 import { logger } from '../../shared/logger/logger.js';
+import { recordShipmentEvent } from '../redis/shipmentRecentEvents.js';
 let io: Server | null = null;
 /** Tracks connected sockets: socket.id → userId */ const activeUsers = new Map<string, string>();
 export function getActiveUsers(): ReadonlyMap<string, string> {
@@ -81,6 +82,12 @@ export function closeSocketIO(): Promise<void> {
   shipmentId: string,
   anomaly: AnomalyAlertPayload
 ): void {
+  const { type: anomalyType, ...anomalyFields } = anomaly;
+  void recordShipmentEvent(shipmentId, {
+    ...anomalyFields,
+    type: SOCKET_EVENTS.ANOMALY_DETECTED,
+    anomalyType,
+  });
   getIO().to(shipmentRoomName(shipmentId)).emit(SOCKET_EVENTS.ANOMALY_DETECTED, anomaly);
   void safeFanout(SOCKET_EVENTS.ANOMALY_DETECTED, shipmentId, () =>
     fanoutAnomalyDetected(shipmentId, anomaly)
@@ -90,6 +97,7 @@ export function closeSocketIO(): Promise<void> {
   shipmentId: string,
   telemetry: TelemetryUpdatePayload
 ): void {
+  void recordShipmentEvent(shipmentId, { type: SOCKET_EVENTS.LOCATION_UPDATE, ...telemetry });
   getIO().to(shipmentRoomName(shipmentId)).emit(SOCKET_EVENTS.LOCATION_UPDATE, telemetry);
   void safeFanout(SOCKET_EVENTS.LOCATION_UPDATE, shipmentId, () =>
     fanoutLocationUpdate(shipmentId, telemetry)
@@ -99,6 +107,7 @@ export function closeSocketIO(): Promise<void> {
   shipmentId: string,
   statusData: StatusUpdatePayload
 ): void {
+  void recordShipmentEvent(shipmentId, { type: SOCKET_EVENTS.SHIPMENT_STATUS, ...statusData });
   getIO().to(shipmentRoomName(shipmentId)).emit(SOCKET_EVENTS.SHIPMENT_STATUS, statusData);
   void safeFanout(SOCKET_EVENTS.SHIPMENT_STATUS, shipmentId, () =>
     fanoutStatusUpdate(shipmentId, statusData)
@@ -108,6 +117,10 @@ export function closeSocketIO(): Promise<void> {
   shipmentId: string,
   settlementData: SettlementStatusPayload
 ): void {
+  void recordShipmentEvent(shipmentId, {
+    type: SOCKET_EVENTS.SETTLEMENT_STATUS,
+    ...settlementData,
+  });
   getIO().to(shipmentRoomName(shipmentId)).emit(SOCKET_EVENTS.SETTLEMENT_STATUS, settlementData);
   void safeFanout(SOCKET_EVENTS.SETTLEMENT_STATUS, shipmentId, () =>
     fanoutSettlementStatus(shipmentId, settlementData)

@@ -6,7 +6,7 @@ import { sendResponse } from '../../shared/http/sendResponse.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 
 /**
- * Returns real-time events that occurred after the `since` timestamp.
+ * Returns real-time events for the caller's organization that occurred after the `since` timestamp.
  * Route: `GET /api/events/poll`. Requires JWT auth (`requireAuth`).
  * Returns an empty array when the client is already up to date.
  * The `since` field has already been coerced to a Date by the Zod schema.
@@ -19,7 +19,7 @@ import { AppError, ErrorCodes } from '../../shared/http/errors.js';
  */
 export const pollEventsController: RequestHandler = async (req, res) => {
   const { since } = req.query as unknown as PollQuery;
-  const events = await pollEventsSince(since);
+  const events = await pollEventsSince(since, req.user?.organizationId);
   sendResponse(res, 200, true, 'Events retrieved', events);
 };
 
