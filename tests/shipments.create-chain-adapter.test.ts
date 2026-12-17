@@ -138,3 +138,53 @@ describe('createShipmentService — transactional outbox (#997)', () => {
     );
   });
 });
+
+describe('createShipmentService — field allowlist (#1141)', () => {
+  beforeEach(() => {
+    saveMock.mockReset();
+    saveMock.mockResolvedValue(undefined);
+  });
+
+  it('persists only the allowlisted fields and ignores privileged ones', async () => {
+    const enterpriseId = new Types.ObjectId().toHexString();
+    const logisticsId = new Types.ObjectId().toHexString();
+    const injected = {
+      ...input,
+      enterpriseId,
+      logisticsId,
+      offChainMetadata: { carrier: 'DHL' },
+      status: 'DELIVERED',
+      deletedAt: new Date('2020-01-01'),
+      stellarTxHash: 'forged-tx-hash',
+      stellarTokenId: 'forged-token',
+      chainOutbox: {
+        status: 'anchored',
+        idempotencyKey: 'attacker-key',
+        attempts: 99,
+        availableAt: new Date('2099-01-01'),
+      },
+      milestones: [{ name: 'forged', timestamp: new Date() }],
+    };
+
+    const shipment = (await createShipmentService(
+      injected as Parameters<typeof createShipmentService>[0]
+    )) as unknown as ShipmentDocMock & Record<string, unknown>;
+
+    expect(shipment).toMatchObject({
+      trackingNumber: input.trackingNumber,
+      origin: input.origin,
+      destination: input.destination,
+      enterpriseId,
+      logisticsId,
+      offChainMetadata: { carrier: 'DHL' },
+    });
+    expect(shipment.status).toBeUndefined();
+    expect(shipment.deletedAt).toBeUndefined();
+    expect(shipment.stellarTxHash).toBeUndefined();
+    expect(shipment.stellarTokenId).toBeUndefined();
+    expect(shipment.milestones).toBeUndefined();
+    expect(shipment.actorUserId).toBeUndefined();
+    expect(shipment.chainOutbox).toMatchObject({ status: 'pending_chain', attempts: 0 });
+    expect(shipment.chainOutbox?.idempotencyKey).not.toBe('attacker-key');
+  });
+});
