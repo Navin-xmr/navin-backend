@@ -16,6 +16,7 @@ import {
   revokeInvitation,
 } from './invitations.repo.js';
 import { InvitationModel, InvitationStatus } from './invitations.model.js';
+import { notifyUsers } from '../../infra/notifications/notify.js';
 import type {
   AcceptInvitationBody,
   CreateInvitationBody,
@@ -371,6 +372,13 @@ export async function acceptInvitationWithPassword(input: AcceptInvitationBody) 
   // Mark invitation as accepted
   await updateInvitationByTokenHash(invitation.tokenHash, {
     status: InvitationStatus.ACCEPTED,
+  });
+
+  // Best-effort: tell the inviter their invitation was accepted (inbox + SSE).
+  void notifyUsers([String(invitation.invitedBy)], {
+    type: 'system',
+    title: 'Invitation accepted',
+    description: `${invitation.email} accepted your invitation and joined the organization`,
   });
 
   return {

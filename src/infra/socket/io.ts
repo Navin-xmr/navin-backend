@@ -1,6 +1,7 @@
 import { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { config } from '../../config/index.js';
+import { notifyShipmentUsers } from '../notifications/notify.js';
 import { socketAuth } from '../../shared/middleware/socketAuth.js';
 import {
   joinShipmentRoom,
@@ -85,6 +86,11 @@ export function closeSocketIO(): Promise<void> {
   void safeFanout(SOCKET_EVENTS.ANOMALY_DETECTED, shipmentId, () =>
     fanoutAnomalyDetected(shipmentId, anomaly)
   );
+  void notifyShipmentUsers(
+    shipmentId,
+    { type: 'shipments', title: 'Anomaly detected', description: anomaly.message },
+    emitNotificationNew
+  );
 }
 /** * Emits `location:update` to the shipment room and fans out SSE. */ export function emitTelemetryUpdate(
   shipmentId: string,
@@ -103,6 +109,16 @@ export function closeSocketIO(): Promise<void> {
   void safeFanout(SOCKET_EVENTS.SHIPMENT_STATUS, shipmentId, () =>
     fanoutStatusUpdate(shipmentId, statusData)
   );
+  void notifyShipmentUsers(
+    shipmentId,
+    {
+      type: 'shipments',
+      event: statusData.status === 'DELIVERED' ? 'delivery_confirmed' : 'status_changed',
+      title: 'Shipment status updated',
+      description: `Shipment is now ${statusData.status}`,
+    },
+    emitNotificationNew
+  );
 }
 /** * Emits `settlement:status` to the shipment room and fans out SSE. */ export function emitPaymentStatusChange(
   shipmentId: string,
@@ -111,6 +127,16 @@ export function closeSocketIO(): Promise<void> {
   getIO().to(shipmentRoomName(shipmentId)).emit(SOCKET_EVENTS.SETTLEMENT_STATUS, settlementData);
   void safeFanout(SOCKET_EVENTS.SETTLEMENT_STATUS, shipmentId, () =>
     fanoutSettlementStatus(shipmentId, settlementData)
+  );
+  void notifyShipmentUsers(
+    shipmentId,
+    {
+      type: 'settlements',
+      event: 'payment_received',
+      title: 'Settlement updated',
+      description: `Settlement moved from ${settlementData.oldStatus} to ${settlementData.newStatus}`,
+    },
+    emitNotificationNew
   );
 }
 /** * Emits `notification:new` to a user-scoped room. */ export function emitNotificationNew(
