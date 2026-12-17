@@ -6886,6 +6886,11 @@ paths:
 
         Returns an empty array when no new events exist — this is the normal
         steady-state response.
+
+        **Tenant scoping:** only events for shipments owned by the caller's
+        organization (as enterprise or logistics party) are returned. For
+        `anomaly:detected` events the anomaly kind is in `anomalyType`, since
+        `type` holds the event name.
       security:
         - bearerAuth: []
       parameters:
