@@ -518,21 +518,33 @@ export const getShipmentTimelineService = async (
  * @param {string=} data.trackingNumber - Optional tracking number.
  * @param {string} data.origin - Shipment origin.
  * @param {string} data.destination - Shipment destination.
+ * @param {string=} data.enterpriseId - Enterprise party id.
+ * @param {string=} data.logisticsId - Logistics party id.
+ * @param {Record<string, unknown>=} data.offChainMetadata - Optional off-chain metadata map.
  * @returns {Promise<unknown>} Created shipment document.
  */
 export const createShipmentService = async (data: {
   trackingNumber?: string;
   origin: string;
   destination: string;
+  enterpriseId?: string;
+  logisticsId?: string;
+  offChainMetadata?: Record<string, unknown>;
   actorUserId?: string;
-  [key: string]: unknown;
 }) => {
-  const { actorUserId, ...shipmentData } = data;
+  const { actorUserId } = data;
   const trackingNumber =
-    shipmentData.trackingNumber || `NVN-${Math.floor(100000 + Math.random() * 900000)}`;
+    data.trackingNumber || `NVN-${Math.floor(100000 + Math.random() * 900000)}`;
+  // Explicit allowlist (no spread): only client-settable fields reach the
+  // model, so callers cannot inject status, chainOutbox, deletedAt, chain
+  // anchors or other server-owned fields (#1141).
   const shipment = new Shipment({
-    ...shipmentData,
     trackingNumber,
+    origin: data.origin,
+    destination: data.destination,
+    enterpriseId: data.enterpriseId,
+    logisticsId: data.logisticsId,
+    offChainMetadata: data.offChainMetadata,
     chainOutbox: {
       status: 'pending_chain',
       idempotencyKey: randomUUID(),
