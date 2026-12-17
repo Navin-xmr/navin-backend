@@ -10,18 +10,18 @@ x-resource-limits: &resource-limits
   deploy:
     resources:
       limits:
-        cpus: "1.0"
+        cpus: '1.0'
         memory: 1G
       reservations:
-        cpus: "0.25"
+        cpus: '0.25'
         memory: 256M
 
 x-logging: &logging
   logging:
     driver: json-file
     options:
-      max-size: "10m"
-      max-file: "3"
+      max-size: '10m'
+      max-file: '3'
 
 # Shared runtime env for the API and the BullMQ workers (kept in a single
 # anchor so worker services stay in lock-step with `app`).
@@ -38,13 +38,17 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-navin}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-navin-dev-password}
     ports:
-      - "127.0.0.1:27017:27017"
+      - '127.0.0.1:27017:27017'
     volumes:
       - mongo_data:/data/db
     restart: unless-stopped
     healthcheck:
       # Authenticated probe: fails if auth is misconfigured, not just if mongod is down.
-      test: ["CMD-SHELL", "mongosh --quiet -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
+      test:
+        [
+          'CMD-SHELL',
+          'mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand(''ping'').ok" | grep -q 1',
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -55,14 +59,14 @@ services:
     image: redis:7-alpine
     # Durability (H2.4): AOF persistence + named volume so BullMQ jobs
     # (transaction_queue anchors, alert_queue alerts) survive container restarts.
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ['redis-server', '--appendonly', 'yes']
     ports:
-      - "127.0.0.1:6379:6379"
+      - '127.0.0.1:6379:6379'
     volumes:
       - redis_data:/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -78,7 +82,7 @@ services:
     <<: [*resource-limits, *logging]
     build: .
     image: navin-backend:local
-    command: ["npm", "run", "migrate:up"]
+    command: ['npm', 'run', 'migrate:up']
     env_file:
       - path: .env.docker
         required: false
@@ -97,7 +101,7 @@ services:
     build: .
     image: navin-backend:local
     ports:
-      - "3000:3000"
+      - '3000:3000'
     # Optional: copy .env.docker.example to .env.docker and override secrets locally.
     # Compose does not set NODE_ENV — the image defaults to production (#499).
     env_file:
@@ -105,7 +109,7 @@ services:
         required: false
     environment:
       <<: *worker-env
-      PORT: "3000"
+      PORT: '3000'
     depends_on:
       mongo:
         condition: service_healthy
@@ -115,7 +119,8 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      test:
+        ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:3000/api/health']
       interval: 30s
       timeout: 10s
       retries: 3
@@ -127,7 +132,7 @@ services:
     <<: [*resource-limits, *logging]
     build: .
     image: navin-backend-worker:local
-    command: ["node", "dist/src/workers/stellar.worker.js"]
+    command: ['node', 'dist/src/workers/stellar.worker.js']
     env_file:
       - path: .env.docker
         required: false
@@ -152,7 +157,7 @@ services:
     <<: [*resource-limits, *logging]
     build: .
     image: navin-backend-indexer:local
-    command: ["node", "dist/src/workers/stellar-indexer.worker.js"]
+    command: ['node', 'dist/src/workers/stellar-indexer.worker.js']
     env_file:
       - path: .env.docker
         required: false
@@ -168,6 +173,49 @@ services:
     restart: unless-stopped
     # Worker containers do not listen on 3000 — disable the app image's
     # inherited healthcheck (only `app` should probe /api/health).
+    healthcheck:
+      disable: true
+
+  # Durable shipment create_shipment outbox processor; intentionally separate
+  # from src/main.ts so API restarts and worker scaling are independent.
+  chain-outbox-worker:
+    <<: [*resource-limits, *logging]
+    build: .
+    image: navin-backend-outbox-worker:local
+    command: ['node', 'dist/src/workers/chainOutbox.worker.js']
+    env_file:
+      - path: .env.docker
+        required: false
+    environment:
+      <<: *worker-env
+    depends_on:
+      mongo:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+
+  # Outbound chain-webhook BullMQ consumer, with its own DB/Redis lifecycle.
+  chain-webhook-worker:
+    <<: [*resource-limits, *logging]
+    build: .
+    image: navin-backend-chain-webhook-worker:local
+    command: ['node', 'dist/src/workers/chain-webhook.worker.js']
+    env_file:
+      - path: .env.docker
+        required: false
+    environment:
+      <<: *worker-env
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
     healthcheck:
       disable: true
 

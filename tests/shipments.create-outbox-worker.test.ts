@@ -9,6 +9,7 @@ const findMock = jest.fn();
 const leanMock = jest.fn();
 const limitMock = jest.fn(() => ({ lean: leanMock }));
 const updateOneMock = jest.fn<(...args: unknown[]) => Promise<{ matchedCount: number }>>();
+const updateManyMock = jest.fn<(...args: unknown[]) => Promise<{ modifiedCount: number }>>();
 const anchorEventMock = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const actorMock = jest.fn<() => string>();
 
@@ -18,6 +19,7 @@ await jest.unstable_mockModule('../src/modules/shipments/shipments.model.js', ()
   Shipment: {
     find: findMock,
     updateOne: updateOneMock,
+    updateMany: updateManyMock,
   },
 }));
 
@@ -30,9 +32,8 @@ await jest.unstable_mockModule('../src/shared/logger/logger.js', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() },
 }));
 
-const { processCreateShipmentOutbox, retryDelayMs } = await import(
-  '../src/workers/chainOutbox.worker.js'
-);
+const { processCreateShipmentOutbox, retryDelayMs, startChainOutboxWorker } =
+  await import('../src/workers/chainOutbox.worker.js');
 
 const shipmentId = new Types.ObjectId();
 const outbox = {
@@ -60,6 +61,8 @@ describe('processCreateShipmentOutbox (#997)', () => {
     findMock.mockReturnValue({ limit: limitMock });
     updateOneMock.mockReset();
     updateOneMock.mockResolvedValue({ matchedCount: 1 });
+    updateManyMock.mockReset();
+    updateManyMock.mockResolvedValue({ modifiedCount: 0 });
     anchorEventMock.mockReset();
     actorMock.mockReset();
     actorMock.mockReturnValue('GTEST');
@@ -74,7 +77,12 @@ describe('processCreateShipmentOutbox (#997)', () => {
     expect(updateOneMock).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({ 'chainOutbox.status': 'pending_chain' }),
-      { $set: { 'chainOutbox.status': 'processing' } }
+      {
+        $set: expect.objectContaining({
+          'chainOutbox.status': 'processing',
+          'chainOutbox.processingAt': expect.any(Date),
+        }),
+      }
     );
     expect(updateOneMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ 'chainOutbox.idempotencyKey': outbox.idempotencyKey }),
@@ -86,6 +94,48 @@ describe('processCreateShipmentOutbox (#997)', () => {
         }),
       })
     );
+  });
+
+  it('reclaims expired processing leases before processing pending rows', async () => {
+    leanMock.mockResolvedValue([]);
+
+    expect(await processCreateShipmentOutbox()).toBe(0);
+    expect(updateManyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        'chainOutbox.status': 'processing',
+        $or: expect.arrayContaining([
+          expect.objectContaining({
+            'chainOutbox.processingAt': expect.objectContaining({ $lte: expect.any(Date) }),
+          }),
+          expect.objectContaining({
+            'chainOutbox.processingAt': { $exists: false },
+          }),
+        ]),
+      }),
+      {
+        $set: expect.objectContaining({
+          'chainOutbox.status': 'pending_chain',
+          'chainOutbox.availableAt': expect.any(Date),
+        }),
+        $unset: { 'chainOutbox.processingAt': 1 },
+      }
+    );
+  });
+
+  it('waits for the active pass to finish before stopping', async () => {
+    let resolveCandidates: ((rows: unknown[]) => void) | undefined;
+    leanMock.mockReturnValue(
+      new Promise(resolve => {
+        resolveCandidates = resolve;
+      })
+    );
+
+    const stop = startChainOutboxWorker(60_000);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const stopping = stop();
+    expect(resolveCandidates).toBeDefined();
+    resolveCandidates?.([]);
+    await expect(stopping).resolves.toBeUndefined();
   });
 
   it('reschedules a failed submission with backoff, keeping shipment + outbox intact', async () => {
