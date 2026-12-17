@@ -1,20 +1,22 @@
 /**
- * Chain interface — typed mirror of docs/chain-interface.md (TODO I2).
+ * Chain interface — typed mirror of the vendored contract ABI.
  *
  * ┌──────────────────────────────────────────────────────────────────────┐
- * │ SPEC VERSION: 2.2.0  (see CHAIN_SPEC_VERSION below)                  │
- * │ Mirrors the v2 surface (v1 from P6-01/#649, evolved by #1056/#1058):  │
- * │   functions  anchor · init_escrow · release_escrow (+ authz)         │
- * │              update_status (v2.1, #1047 — real contract ABI)         │
- * │              release_escrow = (caller, shipment_id), escrow is       │
- * │              per-shipment — there is no proof_hash argument.         │
- * │   events     anchor · esc_init · esc_rel (topic + data tuples)       │
- * │              delivery_success · delivery_confirmed (v2.2, #1043)     │
- * │              dispute_raised · dispute_resolved · escrow_frozen       │
- * │              (v2.2, #1053 — real contract dispute surface)           │
- * │              every anchored event exposes confirmations + verified   │
- * │   errors     contract error codes → ERR_CHAIN_* backend codes        │
- * │              incl. InvalidStatus and Unauthorized/NotAuthorized      │
+ * │ SPEC VERSION : 2.2.0  (see CHAIN_SPEC_VERSION below)                 │
+ * │ ABI CHECKSUM : 943067e5a596e3042a3c0b88787191bc94be0f64ec614eea31c0cfbba78d4404 │
+ * │   (SHA-256 of contracts/abi/navin-escrow.abi.json)                   │
+ * │                                                                      │
+ * │ Generated from: contracts/abi/navin-escrow.abi.json                  │
+ * │ Functions : anchor · init_escrow · release_escrow · update_status    │
+ * │             confirm_delivery · refund_escrow · create_shipment       │
+ * │             raise_dispute · resolve_dispute · add_company            │
+ * │             add_carrier · add_carrier_to_whitelist                   │
+ * │ Events    : anchor · esc_init · esc_rel · status_updated             │
+ * │             delivery_success · delivery_confirmed · dispute_raised   │
+ * │             dispute_resolved · escrow_frozen · escrow_refunded       │
+ * │             shipment_created                                         │
+ * │ Errors    : NAVIN_ERRORS (79 variants from errors.rs)                │
+ * │             UPDATE_STATUS_CONTRACT_ERRORS (function-scoped subset)   │
  * └──────────────────────────────────────────────────────────────────────┘
  *
  * Rules:
@@ -23,7 +25,7 @@
  * - Any change to the spec bumps CHAIN_SPEC_VERSION and must land here in the
  *   same PR. Spec ↔ types drift fails the review checklist (AGENTS.md §8).
  * - Field names are snake_case on purpose: they mirror the Soroban contract
- *   ABI and the cross-repo golden fixtures in tests/fixtures/chain/ (TODO L7).
+ *   ABI and the cross-repo golden fixtures in tests/fixtures/chain/.
  *   Object key order == positional argument / tuple order in the contract.
  * - Schemas are `.strict()` so an unknown field (i.e. spec drift) is rejected
  *   rather than silently stripped.
@@ -34,6 +36,14 @@ import { AppError, ErrorCodes } from '../http/errors.js';
 import type { ErrorCode } from '../http/errors.js';
 
 export const CHAIN_SPEC_VERSION = '2.2.0' as const;
+
+/**
+ * SHA-256 of contracts/abi/navin-escrow.abi.json — must match
+ * contracts/abi/navin-escrow.abi.sha256. Any ABI change requires a
+ * matching bump here and in CHAIN_SPEC_VERSION (AGENTS.md §8).
+ */
+export const ABI_CHECKSUM =
+  '943067e5a596e3042a3c0b88787191bc94be0f64ec614eea31c0cfbba78d4404' as const;
 
 // ─── Soroban primitives ──────────────────────────────────────────────────────
 
