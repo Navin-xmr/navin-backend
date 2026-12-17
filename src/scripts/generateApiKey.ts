@@ -13,6 +13,14 @@ async function main() {
     process.exit(1);
   }
 
+  // The raw key is shown exactly once and must never reach the structured
+  // logger (log sinks). Only print it to an interactive terminal; refuse
+  // before creating a key whose secret nobody could see.
+  if (!process.stdout.isTTY) {
+    logger.error('Refusing to generate an API key: stdout is not an interactive terminal');
+    process.exit(1);
+  }
+
   const [name, organizationId, shipmentId] = args;
 
   try {
@@ -25,16 +33,25 @@ async function main() {
       shipmentId,
     });
 
-    logger.info({ apiKeyId: result.id }, 'API key generated successfully');
-    logger.info('IMPORTANT: Save this API key securely - it will not be shown again');
-    logger.info({ apiKey: result.apiKey });
-    logger.info({ id: result.id, name: result.name, organizationId: result.organizationId });
-    if (result.shipmentId) {
-      logger.info({ shipmentId: result.shipmentId });
-    }
-    logger.info({ createdAt: result.createdAt.toISOString() });
-    logger.info('Usage: Include this header in your IoT webhook requests');
-    logger.info({ header: `x-api-key: ${result.apiKey}` });
+    logger.info(
+      {
+        apiKeyId: result.id,
+        name: result.name,
+        organizationId: result.organizationId,
+        ...(result.shipmentId && { shipmentId: result.shipmentId }),
+        createdAt: result.createdAt.toISOString(),
+      },
+      'API key generated successfully'
+    );
+    process.stdout.write(
+      [
+        '',
+        'IMPORTANT: Save this API key securely - it will not be shown again.',
+        `API key: ${result.apiKey}`,
+        `Use it in IoT webhook requests as the header: x-api-key: <API key>`,
+        '',
+      ].join('\n')
+    );
   } catch (error) {
     logger.error({ err: error }, 'Error generating API key');
     process.exit(1);

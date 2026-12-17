@@ -1,10 +1,12 @@
 // tests/errorMiddleware.test.ts
 
+import { jest } from '@jest/globals';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import request from 'supertest';
 import mongoose from 'mongoose';
 import { errorMiddleware } from '../src/shared/http/errorMiddleware.js';
 import { AppError, ErrorCodes } from '../src/shared/http/errors.js';
+import { logger } from '../src/shared/logger/logger.js';
 import { CHAIN_ERROR_MAP } from '../src/shared/types/chain.js';
 
 function buildTestApp(err: unknown) {
@@ -110,6 +112,62 @@ describe('errorMiddleware', () => {
       expect(res.body.success).toBe(false);
       expect(res.body.message).toBe('Internal Server Error');
       expect(res.body.error.code).toBe('ERR_INTERNAL_SERVER_ERROR');
+    });
+  });
+
+  describe('logging of unexpected errors (#1142)', () => {
+    const originalEnv = process.env.NODE_ENV;
+    let errorSpy: ReturnType<typeof jest.spyOn>;
+
+    beforeEach(() => {
+      errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      errorSpy.mockRestore();
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('logs the underlying error for a 500 but keeps it out of the response', async () => {
+      process.env.NODE_ENV = 'production';
+      const app = express();
+      app.post('/orders', (_req: Request, _res: Response, next: NextFunction) =>
+        next(new Error('db password rejected for user admin'))
+      );
+      app.use(errorMiddleware());
+
+      const res = await request(app)
+        .post('/orders?token=secret-query-token')
+        .set('Authorization', 'Bearer secret-header-token')
+        .send({ password: 'secret-body-password' });
+
+      expect(res.status).toBe(500);
+      expect(res.body.message).toBe('Internal Server Error');
+      expect(JSON.stringify(res.body)).not.toContain('db password rejected');
+      expect(res.body.stack).toBeUndefined();
+
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      const [payload, message] = errorSpy.mock.calls[0] as [
+        { err: { name: string; message: string }; method: string; path: string },
+        string,
+      ];
+      expect(message).toBe('Unhandled error');
+      expect(payload.err).toMatchObject({
+        name: 'Error',
+        message: 'db password rejected for user admin',
+      });
+      expect(payload).toMatchObject({ method: 'POST', path: '/orders' });
+      const logged = JSON.stringify(errorSpy.mock.calls);
+      expect(logged).not.toContain('secret-query-token');
+      expect(logged).not.toContain('secret-header-token');
+      expect(logged).not.toContain('secret-body-password');
+    });
+
+    it('does not log handled client errors', async () => {
+      await request(buildTestApp(new AppError(404, 'Not found', ErrorCodes.NOT_FOUND))).get(
+        '/test'
+      );
+      expect(errorSpy).not.toHaveBeenCalled();
     });
   });
 

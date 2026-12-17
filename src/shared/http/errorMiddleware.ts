@@ -3,9 +3,10 @@ import type { ErrorRequestHandler } from 'express';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { AppError, ErrorCodes } from './errors.js';
+import { logger } from '../logger/logger.js';
 
 export function errorMiddleware(): ErrorRequestHandler {
-  return (err, _req, res, _next) => {
+  return (err, req, res, _next) => {
     const isDev = process.env.NODE_ENV !== 'production';
 
     // Helper to keep the payload consistent
@@ -100,7 +101,18 @@ export function errorMiddleware(): ErrorRequestHandler {
       return respond(403, 'CORS origin denied', ErrorCodes.FORBIDDEN);
     }
 
-    // Fallback
+    // Fallback: log the real error (the client only gets a generic message).
+    // Only the method and path are logged — no headers, body or query string,
+    // which can carry credentials or other secrets.
+    logger.error(
+      {
+        err:
+          err instanceof Error ? { name: err.name, message: err.message, stack: err.stack } : err,
+        method: req.method,
+        path: req.path,
+      },
+      'Unhandled error'
+    );
     return respond(500, 'Internal Server Error', ErrorCodes.INTERNAL_ERROR);
   };
 }
