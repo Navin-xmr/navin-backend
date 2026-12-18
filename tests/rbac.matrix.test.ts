@@ -137,6 +137,37 @@ await jest.unstable_mockModule('../src/infra/socket/io.js', () => ({
   closeSocketIO: jest.fn(async () => undefined),
 }));
 
+const mockGetPaymentsService = jest.fn().mockResolvedValue({
+  data: [],
+  total: 0,
+  hasMore: false,
+  nextCursor: null,
+});
+const mockGetPaymentByIdService = jest.fn().mockResolvedValue({ _id: 'payment-1' });
+const mockUpdatePaymentStatusService = jest.fn().mockResolvedValue({ _id: 'payment-1' });
+const mockDisputeSettlementService = jest.fn().mockResolvedValue({ _id: 'payment-1' });
+const mockResolveSettlementDisputeService = jest.fn().mockResolvedValue({ _id: 'payment-1' });
+const mockGetSettlementSummaryService = jest.fn().mockResolvedValue({
+  totalReleased: 0,
+  totalInEscrow: 0,
+  totalPending: 0,
+  sparkline: [],
+  period: 'week',
+});
+
+await jest.unstable_mockModule('../src/modules/payments/payments.service.js', () => ({
+  createPaymentService: jest.fn().mockResolvedValue({ _id: 'payment-1' }),
+  getPaymentByIdService: mockGetPaymentByIdService,
+  getPaymentsService: mockGetPaymentsService,
+  updatePaymentStatusService: mockUpdatePaymentStatusService,
+  disputeSettlementService: mockDisputeSettlementService,
+  resolveSettlementDisputeService: mockResolveSettlementDisputeService,
+}));
+
+await jest.unstable_mockModule('../src/modules/payments/settlements.summary.service.js', () => ({
+  getSettlementSummaryService: mockGetSettlementSummaryService,
+}));
+
 await jest.unstable_mockModule('../src/modules/users/users.model.js', () => ({
   UserModel: {
     find: mockUserFind,
@@ -248,6 +279,7 @@ const { routeRoles: shipmentRoles } = await import('../src/modules/shipments/shi
 const { routeRoles: userRoles } = await import('../src/modules/users/users.routes.js');
 const { routeRoles: analyticsRoles } = await import('../src/modules/analytics/analytics.routes.js');
 const { routeRoles: anomalyRoles } = await import('../src/modules/anomaly/anomaly.routes.js');
+const { routeRoles: paymentsRoles } = await import('../src/modules/payments/payments.routes.js');
 const appModule = await import('../src/app.js');
 
 // Role definitions for the matrix
@@ -259,7 +291,8 @@ const ROLES = [
   UserRole.CUSTOMER,
 ] as const;
 
-type Role = (typeof ROLES)[number];
+type Role = (typeof ROLES)[number] | UserRole.DRIVER;
+const PAYMENT_ROLES = [...ROLES, UserRole.DRIVER] as const;
 
 /**
  * RBAC_MATRIX is derived from the routeRoles exports of each route module —
@@ -272,6 +305,7 @@ const RBAC_MATRIX: Record<string, Role[]> = {
   ...shipmentRoles,
   ...analyticsRoles,
   ...anomalyRoles,
+  ...paymentsRoles,
 
   // Telemetry GET has no requireRole — all authenticated roles may access.
   'GET /api/telemetry': [
@@ -289,6 +323,45 @@ const RBAC_MATRIX: Record<string, Role[]> = {
   'POST /api/webhooks/iot': ['API_KEY' as Role],
 };
 
+const PAYMENT_ROUTE_CASES = [
+  {
+    key: 'GET /api/payments',
+    method: 'GET',
+    paths: ['/api/payments', '/api/settlements'],
+  },
+  {
+    key: 'GET /api/payments/summary',
+    method: 'GET',
+    paths: ['/api/payments/summary', '/api/settlements/summary'],
+  },
+  {
+    key: 'GET /api/payments/:id',
+    method: 'GET',
+    paths: ['/api/payments/rbac-payment-id', '/api/settlements/rbac-payment-id'],
+  },
+  {
+    key: 'PATCH /api/payments/:id/status',
+    method: 'PATCH',
+    paths: ['/api/payments/rbac-payment-id/status', '/api/settlements/rbac-payment-id/status'],
+    body: { status: 'Pending' },
+  },
+  {
+    key: 'POST /api/payments/:id/dispute',
+    method: 'POST',
+    paths: ['/api/payments/rbac-payment-id/dispute', '/api/settlements/rbac-payment-id/dispute'],
+    body: { reason: 'role matrix' },
+  },
+  {
+    key: 'POST /api/payments/:id/dispute/resolve',
+    method: 'POST',
+    paths: [
+      '/api/payments/rbac-payment-id/dispute/resolve',
+      '/api/settlements/rbac-payment-id/dispute/resolve',
+    ],
+    body: { outcome: 'resolved' },
+  },
+] as const;
+
 describe('RBAC Matrix Integration Tests', () => {
   let app: Application;
   let testUserIds: Record<Role, string>;
@@ -299,7 +372,7 @@ describe('RBAC Matrix Integration Tests', () => {
     testUserIds = {} as Record<Role, string>;
 
     // Create test users for each role
-    for (const role of ROLES) {
+    for (const role of [...ROLES, UserRole.DRIVER]) {
       const userId = new mongoose.Types.ObjectId().toString();
       testUserIds[role] = userId;
     }
@@ -544,6 +617,81 @@ describe('RBAC Matrix Integration Tests', () => {
           }
         });
       }
+    });
+
+    describe('Payments and settlement route role matrix', () => {
+      for (const endpoint of PAYMENT_ROUTE_CASES) {
+        const allowedRoles = RBAC_MATRIX[endpoint.key];
+
+        for (const role of PAYMENT_ROLES) {
+          const shouldAllow = allowedRoles.includes(role);
+          it(`${role} ${shouldAllow ? 'can access' : 'cannot access'} ${endpoint.key} and its alias`, async () => {
+            const token = generateToken(role);
+
+            for (const path of endpoint.paths) {
+              const routeRequest =
+                endpoint.method === 'GET'
+                  ? request(app).get(path)
+                  : endpoint.method === 'PATCH'
+                    ? request(app).patch(path)
+                    : request(app).post(path);
+              if ('body' in endpoint) routeRequest.send(endpoint.body);
+
+              const res = await routeRequest.set('Authorization', `Bearer ${token}`);
+              expect(res.status).toBe(shouldAllow ? 200 : 403);
+            }
+          });
+        }
+      }
+    });
+
+    it('passes the authenticated organization to reads and mutations across both route aliases', async () => {
+      const token = generateToken(UserRole.ADMIN);
+      const paymentId = new mongoose.Types.ObjectId().toString();
+
+      await request(app)
+        .get('/api/payments')
+        .query({ organizationId: new mongoose.Types.ObjectId().toString() })
+        .set('Authorization', `Bearer ${token}`);
+      await request(app).get('/api/settlements/summary').set('Authorization', `Bearer ${token}`);
+      await request(app)
+        .get(`/api/settlements/${paymentId}`)
+        .set('Authorization', `Bearer ${token}`);
+      await request(app)
+        .patch(`/api/payments/${paymentId}/status`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ status: 'Pending' });
+      await request(app)
+        .post(`/api/settlements/${paymentId}/dispute`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ reason: 'scope check' });
+      await request(app)
+        .post(`/api/payments/${paymentId}/dispute/resolve`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ outcome: 'resolved' });
+
+      expect(mockGetPaymentsService).toHaveBeenLastCalledWith(
+        expect.objectContaining({ organizationId: testOrganizationId })
+      );
+      expect(mockGetSettlementSummaryService).toHaveBeenLastCalledWith(testOrganizationId, 'week');
+      expect(mockGetPaymentByIdService).toHaveBeenLastCalledWith(paymentId, testOrganizationId);
+      expect(mockUpdatePaymentStatusService).toHaveBeenLastCalledWith(
+        paymentId,
+        { status: 'Pending' },
+        testOrganizationId
+      );
+      expect(mockDisputeSettlementService).toHaveBeenLastCalledWith(
+        paymentId,
+        { reason: 'scope check' },
+        testOrganizationId,
+        testUserIds[UserRole.ADMIN]
+      );
+      expect(mockResolveSettlementDisputeService).toHaveBeenLastCalledWith(
+        paymentId,
+        { outcome: 'resolved' },
+        testOrganizationId,
+        testUserIds[UserRole.ADMIN]
+      );
     });
 
     // Test GET /api/health (public endpoint)

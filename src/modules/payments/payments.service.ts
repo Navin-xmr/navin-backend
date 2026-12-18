@@ -49,13 +49,14 @@ export async function createPaymentService(input: CreatePaymentInput & { organiz
 }
 
 /**
- * Retrieves a payment by its identifier.
+ * Retrieves a payment only when it belongs to the caller's organization.
  * @param {string} id - Payment ObjectId.
- * @returns {Promise<unknown>} Payment record.
- * @throws {AppError} When the payment is not found.
+ * @param {string} organizationId - Authenticated caller's organization.
+ * @returns {Promise<IPayment>} Payment record.
+ * @throws {AppError} 404 when the payment is missing or belongs to another organization.
  */
-export async function getPaymentByIdService(id: string) {
-  const payment = await paymentsRepo.getPaymentById(id);
+export async function getPaymentByIdService(id: string, organizationId: string) {
+  const payment = await paymentsRepo.getPaymentById(id, organizationId);
   if (!payment) {
     throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
   }
@@ -102,20 +103,34 @@ export async function getPaymentsService(input: {
 }
 
 /**
- * Updates the status of an existing payment.
+ * Updates a payment status, scoped when called from an organization-authenticated request.
  * @param {string} id - Payment ObjectId.
  * @param {UpdatePaymentStatusInput} input - Status update fields.
- * @returns {Promise<unknown>} Updated payment document.
- * @throws {AppError} When the payment is missing or update fails.
+ * @param {string} [organizationId] - Authenticated organization; omitted only for trusted workers.
+ * @returns {Promise<IPayment>} Updated payment document.
+ * @throws {AppError} 404 when the payment is missing or outside the supplied organization;
+ * 500 when a trusted worker's update fails.
  */
-export async function updatePaymentStatusService(id: string, input: UpdatePaymentStatusInput) {
-  const payment = await paymentsRepo.getPaymentById(id);
+export async function updatePaymentStatusService(
+  id: string,
+  input: UpdatePaymentStatusInput,
+  organizationId?: string
+) {
+  const payment = await paymentsRepo.getPaymentById(id, organizationId);
   if (!payment) {
     throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
   }
 
   const oldStatus = payment.status;
-  const updated = await paymentsRepo.updatePaymentStatus(id, input.status, input.stellarTxHash);
+  const updated = await paymentsRepo.updatePaymentStatus(
+    id,
+    input.status,
+    input.stellarTxHash,
+    organizationId
+  );
+  if (!updated && organizationId) {
+    throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
+  }
   if (!updated) {
     throw new AppError(500, 'Failed to update payment status', ErrorCodes.INTERNAL_ERROR);
   }
@@ -196,15 +211,18 @@ export async function releasePaymentService(
  * Only ADMIN/MANAGER should be permitted to call this (enforced at route level).
  * @param {string} id - Settlement ObjectId.
  * @param {DisputeSettlementInput} input - Dispute reason and optional notes.
- * @returns {Promise<unknown>} Updated settlement document.
- * @throws {AppError} 404 when settlement not found.
+ * @param {string} organizationId - Authenticated caller's organization.
+ * @param {string} [actorUserId] - Authenticated actor for audit logging.
+ * @returns {Promise<IPayment>} Updated settlement document.
+ * @throws {AppError} 404 when settlement is missing or outside the organization.
  */
 export async function disputeSettlementService(
   id: string,
   input: DisputeSettlementInput,
+  organizationId: string,
   actorUserId?: string
 ) {
-  const payment = await paymentsRepo.getPaymentById(id);
+  const payment = await paymentsRepo.getPaymentById(id, organizationId);
   if (!payment) {
     throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
   }
@@ -219,12 +237,18 @@ export async function disputeSettlementService(
     reason_hash: reasonHash,
   });
 
-  const updated = await paymentsRepo.disputePayment(id, input.reason, input.notes, {
-    reasonHash,
-    txHash: receipt.txHash,
-  });
+  const updated = await paymentsRepo.disputePayment(
+    id,
+    input.reason,
+    input.notes,
+    {
+      reasonHash,
+      txHash: receipt.txHash,
+    },
+    organizationId
+  );
   if (!updated) {
-    throw new AppError(500, 'Failed to dispute settlement', ErrorCodes.INTERNAL_ERROR);
+    throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
   }
 
   auditLog({
@@ -363,13 +387,22 @@ export async function reconcileEscrowRefundService(input: {
  * that comes only from the indexed `dispute_resolved` event
  * (src/workers/stellar-indexer.worker.ts), so the DB never guesses ahead of
  * the chain.
+ *
+ * @param {string} id - Settlement ObjectId.
+ * @param {ResolveDisputeInput} input - Requested resolution outcome.
+ * @param {string} organizationId - Authenticated caller's organization.
+ * @param {string} [actorUserId] - Authenticated actor for audit logging.
+ * @throws {AppError} 404 when the settlement is missing or outside the organization.
+ * @returns {Promise<IPayment>} Settlement with the submitted resolution transaction.
+ * @throws {AppError} 409 when the settlement has no open dispute.
  */
 export async function resolveSettlementDisputeService(
   id: string,
   input: ResolveDisputeInput,
+  organizationId: string,
   actorUserId?: string
 ) {
-  const payment = await paymentsRepo.getPaymentById(id);
+  const payment = await paymentsRepo.getPaymentById(id, organizationId);
   if (!payment) {
     throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
   }
@@ -388,9 +421,9 @@ export async function resolveSettlementDisputeService(
     outcome: input.outcome,
   });
 
-  const updated = await paymentsRepo.submitDisputeResolution(id, receipt.txHash);
+  const updated = await paymentsRepo.submitDisputeResolution(id, receipt.txHash, organizationId);
   if (!updated) {
-    throw new AppError(500, 'Failed to record dispute resolution', ErrorCodes.INTERNAL_ERROR);
+    throw new AppError(404, 'Settlement not found', ErrorCodes.PAYMENT_NOT_FOUND);
   }
 
   auditLog({

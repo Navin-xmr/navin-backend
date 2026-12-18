@@ -3,6 +3,15 @@ import * as paymentsService from './payments.service.js';
 import { getSettlementSummaryService } from './settlements.summary.service.js';
 import { sendResponse } from '../../shared/http/sendResponse.js';
 import { asyncHandler } from '../../shared/http/asyncHandler.js';
+import { AppError, ErrorCodes } from '../../shared/http/errors.js';
+
+function getOrganizationId(req: Request): string {
+  const organizationId = req.user?.organizationId;
+  if (!organizationId) {
+    throw new AppError(403, 'Organization context is required', ErrorCodes.FORBIDDEN);
+  }
+  return organizationId;
+}
 
 /**
  * Creates a payment/settlement for a shipment under the caller's organization.
@@ -23,7 +32,7 @@ export const createPaymentController = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const payment = await paymentsService.createPaymentService({
       ...req.body,
-      organizationId: req.user?.organizationId ?? '',
+      organizationId: getOrganizationId(req),
     });
     sendResponse(res, 201, true, 'Payment created successfully', payment);
   }
@@ -41,7 +50,10 @@ export const createPaymentController = asyncHandler(
  */
 export const getPaymentController = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const payment = await paymentsService.getPaymentByIdService(req.params.id);
+    const payment = await paymentsService.getPaymentByIdService(
+      req.params.id,
+      getOrganizationId(req)
+    );
     sendResponse(res, 200, true, 'Settlement retrieved successfully', payment);
   }
 );
@@ -61,7 +73,7 @@ export const getPaymentsController = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const query = req.query as unknown as import('./payments.validation.js').GetPaymentsQuery;
     const result = await paymentsService.getPaymentsService({
-      organizationId: req.user?.organizationId ?? '',
+      organizationId: getOrganizationId(req),
       status: query.status,
       shipmentId: query.shipmentId,
       sortBy: query.sortBy,
@@ -104,7 +116,11 @@ export const getPaymentsController = asyncHandler(
  */
 export const updatePaymentStatusController = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const payment = await paymentsService.updatePaymentStatusService(req.params.id, req.body);
+    const payment = await paymentsService.updatePaymentStatusService(
+      req.params.id,
+      req.body,
+      getOrganizationId(req)
+    );
     sendResponse(res, 200, true, 'Payment status updated successfully', payment);
   }
 );
@@ -122,7 +138,10 @@ export const updatePaymentStatusController = asyncHandler(
  */
 export const getSettlementByIdController = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const settlement = await paymentsService.getPaymentByIdService(req.params.id);
+    const settlement = await paymentsService.getPaymentByIdService(
+      req.params.id,
+      getOrganizationId(req)
+    );
     sendResponse(res, 200, true, 'Settlement retrieved successfully', settlement);
   }
 );
@@ -148,6 +167,7 @@ export const disputeSettlementController = asyncHandler(
     const settlement = await paymentsService.disputeSettlementService(
       req.params.id,
       req.body,
+      getOrganizationId(req),
       req.user?.userId
     );
     sendResponse(res, 200, true, 'Settlement disputed successfully', settlement);
@@ -174,6 +194,7 @@ export const resolveDisputeController = asyncHandler(
     const settlement = await paymentsService.resolveSettlementDisputeService(
       req.params.id,
       req.body,
+      getOrganizationId(req),
       req.user?.userId
     );
     sendResponse(res, 200, true, 'Dispute resolution submitted', settlement);
@@ -194,7 +215,7 @@ export const resolveDisputeController = asyncHandler(
 export const getSettlementSummaryController = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const period = (req.query as Record<string, string>).period ?? 'week';
-    const summary = await getSettlementSummaryService(req.user?.organizationId ?? '', period);
+    const summary = await getSettlementSummaryService(getOrganizationId(req), period);
     sendResponse(res, 200, true, 'Settlement summary retrieved successfully', summary);
   }
 );

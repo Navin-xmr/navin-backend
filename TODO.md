@@ -214,7 +214,7 @@ Last updated: 2026-10-17 · branch `main` @ `113522d`
 
 ### N. Dev docs updates
 
-- [x] **N1. ERROR_CODES.md — REWRITE**: `ERR_CHAIN_*`, `ERR_AUTH_2FA_*`, `ERR_FILE_*`, `ERR_AUTH_INVALID_TOKEN_IDENTIFIER` added — ✅ DONE (#650, #701, #702, #703; validation code alignment follow-up tracked)
+- [x] **N1. ERROR_CODES.md — REWRITE**: `ERR_CHAIN_*`, `ERR_AUTH_2FA_*`, `ERR_FILE_*`, `ERR_AUTH_INVALID_TOKEN_IDENTIFIER` added — ✅ DONE (#650, #701, #702, #703; validation error code/envelope aligned)
 - [x] **N2. storage-adapter.md — REWRITE as current-state reference** — factory + providers documented, legacy shim deleted — ✅ DONE
 - [x] **N3. blockchain.md — SPLIT + REWRITE** — ChainAdapter migration plan, polling indexer marked EXISTS — ✅ DONE
 - [x] **N4. telemetry-pipeline.md — UPDATE** — thresholds section documents org-threshold routing, `detectTelemetryAnomalies` documented — ✅ DONE (#571)

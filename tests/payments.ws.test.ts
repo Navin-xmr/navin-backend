@@ -6,8 +6,15 @@ import { expectSettlementPayload, settlementEmitterMock } from './helpers/socket
 
 const STELLAR_TX_HASH = 'f1e2d3c4b5a69788796a5b4c3d2e1f00ffeeddccbbaa99887766554433221100f';
 
-const mockGetPaymentById = jest.fn<() => Promise<unknown>>();
-const mockUpdatePaymentStatus = jest.fn<() => Promise<unknown>>();
+const mockGetPaymentById = jest.fn<(id: string, organizationId?: string) => Promise<unknown>>();
+const mockUpdatePaymentStatus = jest.fn<
+  (
+    id: string,
+    status: PaymentStatus,
+    stellarTxHash?: string,
+    organizationId?: string
+  ) => Promise<unknown>
+>();
 const mockEmitPaymentStatusChange = settlementEmitterMock();
 
 jest.resetModules();
@@ -112,6 +119,18 @@ describe(`updatePaymentStatusService ${SOCKET_EVENTS.SETTLEMENT_STATUS} emission
       updatePaymentStatusService('missing', { status: PaymentStatus.RELEASED })
     ).rejects.toThrow();
 
+    expect(mockEmitPaymentStatusChange).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for a payment outside the requested organization', async () => {
+    mockGetPaymentById.mockResolvedValue(null);
+
+    await expect(
+      updatePaymentStatusService('pay1', { status: PaymentStatus.RELEASED }, 'another-org')
+    ).rejects.toMatchObject({ statusCode: 404, code: 'ERR_PAYMENT_NOT_FOUND' });
+
+    expect(mockGetPaymentById).toHaveBeenCalledWith('pay1', 'another-org');
+    expect(mockUpdatePaymentStatus).not.toHaveBeenCalled();
     expect(mockEmitPaymentStatusChange).not.toHaveBeenCalled();
   });
 });
