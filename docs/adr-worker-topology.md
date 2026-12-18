@@ -40,6 +40,12 @@ The indexer worker got a **self-starting entrypoint** (guarded so importing it i
 effects) and a real Horizon-backed `StellarIndexerClient` (`createHorizonIndexerClient`), so
 `npm run worker:stellar-indexer` and the compose service both actually boot the worker.
 
+The chain outbox and chain webhook workers also run as dedicated compose services rather than from
+`src/main.ts`; their `worker:chain-outbox` and `worker:chain-webhook` scripts support standalone
+operation. Each entrypoint loads environment configuration, connects to MongoDB, and closes its
+resources on SIGINT/SIGTERM. This avoids starting duplicate consumers in the API and worker
+containers while allowing independent restart and scaling.
+
 ## Consequences
 
 - `docker compose up` now boots API + both Stellar workers, so queue jobs and Horizon polling are

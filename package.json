@@ -25,6 +25,7 @@
     "generate-api-key": "tsx src/scripts/generateApiKey.ts",
     "worker:stellar": "tsx src/workers/stellar.worker.ts",
     "worker:chain-outbox": "tsx src/workers/chainOutbox.worker.ts",
+    "worker:chain-webhook": "tsx src/workers/chain-webhook.worker.ts",
     "worker:stellar-indexer": "tsx src/workers/stellar-indexer.worker.ts",
     "replay:indexer-dead-letters": "tsx src/scripts/replayIndexerDeadLetters.ts",
     "chain:replay": "tsx src/scripts/chainReplay.ts",

@@ -64,6 +64,7 @@ export interface ShipmentChainOutbox {
   idempotencyKey: string;
   attempts: number;
   availableAt: Date;
+  processingAt?: Date;
   lastError?: string;
   txHash?: string;
   ledger?: number;

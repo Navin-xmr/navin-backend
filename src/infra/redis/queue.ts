@@ -1,44 +1,32 @@
 import { Queue } from 'bullmq';
-import { Redis } from 'ioredis';
 import { config } from '../../config/index.js';
-import { getRedisClient as getSharedRedisClient } from './connection.js';
+import { getBullMQConnection } from './connection.js';
 import type {
   ChainWebhookDeadLetterData,
   ChainWebhookJobData,
 } from '../../shared/types/chainWebhook.js';
 import { CHAIN_WEBHOOK_RETRY_POLICY } from '../../shared/types/chainWebhook.js';
 
-let redisClient: Redis | null = null;
 type TransactionQueueLike = Pick<Queue, 'add' | 'close' | 'getJobCounts'>;
 type ChainWebhookQueueLike = Pick<Queue<ChainWebhookJobData>, 'add' | 'close'>;
 type ChainWebhookDeadLetterQueueLike = Pick<Queue<ChainWebhookDeadLetterData>, 'add' | 'close'>;
+export type AlertQueuePayload = {
+  shipmentId?: string;
+  type: string;
+  severity?: string;
+  message: string;
+  cursor?: string;
+  contractId?: string;
+};
+type AlertQueueLike = Pick<Queue<AlertQueuePayload>, 'add' | 'close'>;
 let transactionQueue: TransactionQueueLike | null = null;
 let chainWebhookQueue: ChainWebhookQueueLike | null = null;
 let chainWebhookDeadLetterQueue: ChainWebhookDeadLetterQueueLike | null = null;
+let alertQueue: AlertQueueLike | null = null;
 
 function isTestEnv(): boolean {
   // See connection.ts — JEST_WORKER_ID survives suites that mutate NODE_ENV.
   return process.env.NODE_ENV === 'test' || typeof process.env.JEST_WORKER_ID !== 'undefined';
-}
-
-/**
- * Redis client for the raw list-push paths (`alert_queue`).
- *
- * Deliberately module-private: `connection.ts` owns the single shared, teardown-
- * tracked client, and re-exporting a second `getRedisClient()` from here would
- * give call sites two identically-named accessors (AGENTS.md §8 — no duplicate
- * declarations). In tests it delegates to the shared in-memory client so queue and
- * alert paths never open a real socket.
- */
-function getQueueRedisClient(): Redis {
-  if (!redisClient) {
-    if (isTestEnv()) {
-      redisClient = getSharedRedisClient();
-      return redisClient;
-    }
-    redisClient = new Redis(config.redisUrl);
-  }
-  return redisClient;
 }
 
 export function getTransactionQueue(): TransactionQueueLike {
@@ -59,6 +47,23 @@ export function getTransactionQueue(): TransactionQueueLike {
     }) as TransactionQueueLike;
   }
   return transactionQueue;
+}
+
+/** Returns the shared BullMQ queue used for producing shipment alerts. */
+export function getAlertQueue(): AlertQueueLike {
+  if (!alertQueue) {
+    if (isTestEnv()) {
+      alertQueue = {
+        add: (async () => ({ id: 'test-alert-job' })) as unknown as Queue<AlertQueuePayload>['add'],
+        close: (async () => undefined) as unknown as Queue['close'],
+      };
+      return alertQueue;
+    }
+    alertQueue = new Queue<AlertQueuePayload>('alert_queue', {
+      connection: getBullMQConnection(),
+    });
+  }
+  return alertQueue;
 }
 
 export function getChainWebhookQueue(): ChainWebhookQueueLike {
@@ -127,7 +132,7 @@ export async function pushChainWebhookDeadLetter(data: ChainWebhookDeadLetterDat
 
 /** Quits queue clients/queues. Safe to call when nothing was created. */
 export async function disconnectQueueRedis(): Promise<void> {
-  for (const queue of [chainWebhookQueue, chainWebhookDeadLetterQueue]) {
+  for (const queue of [chainWebhookQueue, chainWebhookDeadLetterQueue, alertQueue]) {
     if (queue) {
       try {
         await queue.close();
@@ -138,6 +143,7 @@ export async function disconnectQueueRedis(): Promise<void> {
   }
   chainWebhookQueue = null;
   chainWebhookDeadLetterQueue = null;
+  alertQueue = null;
   if (transactionQueue) {
     try {
       await transactionQueue.close();
@@ -146,24 +152,11 @@ export async function disconnectQueueRedis(): Promise<void> {
     }
     transactionQueue = null;
   }
-  if (redisClient && !isTestEnv()) {
-    try {
-      await redisClient.quit();
-    } catch {
-      // Ignore teardown errors.
-    }
-  }
-  redisClient = null;
 }
 
-export async function pushAlertJob(anomaly: {
-  shipmentId: string;
-  type: string;
-  severity: string;
-  message: string;
-}) {
-  const client = getQueueRedisClient();
-  await client.lpush('alert_queue', JSON.stringify(anomaly));
+/** Adds an alert to the BullMQ queue consumed by `alert.worker.ts`. */
+export async function pushAlertJob(anomaly: AlertQueuePayload): Promise<void> {
+  await getAlertQueue().add('alert', anomaly);
 }
 
 export async function pushStellarAnchorJob(data: {
