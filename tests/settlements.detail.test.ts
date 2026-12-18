@@ -18,9 +18,16 @@ const ORGANIZATION_ID = new Types.ObjectId().toString();
 const USER_ID = new Types.ObjectId().toString();
 
 // ── Repo mock ────────────────────────────────────────────────────────────────
-const getPaymentByIdMock = jest.fn<(id: string) => Promise<unknown>>();
-const disputePaymentMock =
-  jest.fn<(id: string, reason: string, notes?: string) => Promise<unknown>>();
+const getPaymentByIdMock = jest.fn<(id: string, organizationId?: string) => Promise<unknown>>();
+const disputePaymentMock = jest.fn<
+  (
+    id: string,
+    reason: string,
+    notes: string | undefined,
+    chainInfo: unknown,
+    organizationId: string
+  ) => Promise<unknown>
+>();
 
 jest.resetModules();
 await jest.unstable_mockModule('../src/modules/payments/payments.repo.js', () => ({
@@ -103,7 +110,7 @@ describe('getPaymentByIdService', () => {
     const settlement = makeSettlement();
     getPaymentByIdMock.mockResolvedValue(settlement);
 
-    const result = await getPaymentByIdService(SETTLEMENT_ID);
+    const result = await getPaymentByIdService(SETTLEMENT_ID, ORGANIZATION_ID);
 
     expect(result).toMatchObject({
       _id: SETTLEMENT_ID,
@@ -112,15 +119,17 @@ describe('getPaymentByIdService', () => {
       payerAddress: 'G-PAYER',
       payeeAddress: 'G-PAYEE',
     });
+    expect(getPaymentByIdMock).toHaveBeenCalledWith(SETTLEMENT_ID, ORGANIZATION_ID);
   });
 
-  it('throws 404 when settlement not found', async () => {
+  it('throws 404 when settlement is missing or belongs to another organization', async () => {
     getPaymentByIdMock.mockResolvedValue(null);
 
-    await expect(getPaymentByIdService('does-not-exist')).rejects.toMatchObject({
+    await expect(getPaymentByIdService('does-not-exist', ORGANIZATION_ID)).rejects.toMatchObject({
       statusCode: 404,
       code: 'ERR_PAYMENT_NOT_FOUND',
     });
+    expect(getPaymentByIdMock).toHaveBeenCalledWith('does-not-exist', ORGANIZATION_ID);
   });
 });
 
@@ -146,16 +155,21 @@ describe('disputeSettlementService', () => {
     getPaymentByIdMock.mockResolvedValue(original);
     disputePaymentMock.mockResolvedValue(updated);
 
-    const result = await disputeSettlementService(SETTLEMENT_ID, {
-      reason: 'goods not delivered',
-      notes: 'see invoice #42',
-    });
+    const result = await disputeSettlementService(
+      SETTLEMENT_ID,
+      {
+        reason: 'goods not delivered',
+        notes: 'see invoice #42',
+      },
+      ORGANIZATION_ID
+    );
 
     expect(disputePaymentMock).toHaveBeenCalledWith(
       SETTLEMENT_ID,
       'goods not delivered',
       'see invoice #42',
-      expect.objectContaining({ reasonHash: expect.any(String), txHash: expect.any(String) })
+      expect.objectContaining({ reasonHash: expect.any(String), txHash: expect.any(String) }),
+      ORGANIZATION_ID
     );
     expect(result).toMatchObject({
       status: 'Disputed',
@@ -168,10 +182,9 @@ describe('disputeSettlementService', () => {
   it('throws 404 when settlement not found', async () => {
     getPaymentByIdMock.mockResolvedValue(null);
 
-    await expect(disputeSettlementService('no-such-id', { reason: 'test' })).rejects.toMatchObject({
-      statusCode: 404,
-      code: 'ERR_PAYMENT_NOT_FOUND',
-    });
+    await expect(
+      disputeSettlementService('no-such-id', { reason: 'test' }, ORGANIZATION_ID)
+    ).rejects.toMatchObject({ statusCode: 404, code: 'ERR_PAYMENT_NOT_FOUND' });
   });
 });
 
@@ -194,6 +207,7 @@ describe('getSettlementByIdController', () => {
     await getSettlementByIdController(req, res, jest.fn() as never);
 
     expect(status).toHaveBeenCalledWith(200);
+    expect(getPaymentByIdMock).toHaveBeenCalledWith(settlement._id, ORGANIZATION_ID);
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         success: true,
@@ -217,6 +231,7 @@ describe('getSettlementByIdController', () => {
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({ statusCode: 404, code: 'ERR_PAYMENT_NOT_FOUND' })
     );
+    expect(getPaymentByIdMock).toHaveBeenCalledWith('missing-id', ORGANIZATION_ID);
   });
 });
 
@@ -244,6 +259,7 @@ describe('disputeSettlementController', () => {
     await disputeSettlementController(req, res, jest.fn() as never);
 
     expect(status).toHaveBeenCalledWith(200);
+    expect(getPaymentByIdMock).toHaveBeenCalledWith(original._id, ORGANIZATION_ID);
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         success: true,
@@ -265,6 +281,7 @@ describe('disputeSettlementController', () => {
     await disputeSettlementController(req, res, jest.fn() as never);
 
     expect(status).toHaveBeenCalledWith(200);
+    expect(getPaymentByIdMock).toHaveBeenCalledWith(original._id, ORGANIZATION_ID);
   });
 
   it('propagates 404 to next when settlement is missing', async () => {
@@ -277,6 +294,7 @@ describe('disputeSettlementController', () => {
     await disputeSettlementController(req, res, next as never);
 
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 404 }));
+    expect(getPaymentByIdMock).toHaveBeenCalledWith('nonexistent', ORGANIZATION_ID);
   });
 });
 

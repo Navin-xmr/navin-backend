@@ -63,13 +63,12 @@ export const PaymentIdParamSchema = z.object({
  * Query schema for `GET /api/payments` and `GET /api/settlements`.
  *
  * Business domain: cursor-paginated settlement history for an organization.
- * Optional status/organizationId filters support finance dashboards without
- * forcing full-table scans into the client.
+ * Optional status and shipment filters support finance dashboards without
+ * allowing clients to choose the organization scope.
  */
 export const GetPaymentsQuerySchema = z.object({
   // Filtering
   status: z.nativeEnum(PaymentStatus).optional(),
-  organizationId: z.string().optional(),
   shipmentId: z.string().optional(),
 
   // Sorting

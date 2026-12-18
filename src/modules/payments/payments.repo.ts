@@ -23,8 +23,14 @@ export async function createPayment(input: {
   });
 }
 
-export async function getPaymentById(id: string): Promise<IPayment | null> {
-  return PaymentModel.findById(id).lean();
+export async function getPaymentById(
+  id: string,
+  organizationId?: string
+): Promise<IPayment | null> {
+  return PaymentModel.findOne({
+    _id: new Types.ObjectId(id),
+    ...(organizationId && { organizationId: new Types.ObjectId(organizationId) }),
+  }).lean();
 }
 
 export interface PaymentsPage {
@@ -109,10 +115,14 @@ export async function getPaymentsByOrganization(
 export async function updatePaymentStatus(
   id: string,
   status: PaymentStatus,
-  stellarTxHash?: string
+  stellarTxHash?: string,
+  organizationId?: string
 ): Promise<IPayment | null> {
-  return PaymentModel.findByIdAndUpdate(
-    id,
+  return PaymentModel.findOneAndUpdate(
+    {
+      _id: new Types.ObjectId(id),
+      ...(organizationId && { organizationId: new Types.ObjectId(organizationId) }),
+    },
     {
       status,
       ...(stellarTxHash && { stellarTxHash }),
@@ -231,10 +241,14 @@ export async function disputePayment(
   id: string,
   disputeReason: string,
   additionalNotes?: string,
-  chainInfo?: { reasonHash: string; txHash: string }
+  chainInfo?: { reasonHash: string; txHash: string },
+  organizationId?: string
 ): Promise<IPayment | null> {
-  return PaymentModel.findByIdAndUpdate(
-    id,
+  return PaymentModel.findOneAndUpdate(
+    {
+      _id: new Types.ObjectId(id),
+      ...(organizationId && { organizationId: new Types.ObjectId(organizationId) }),
+    },
     {
       status: PaymentStatus.DISPUTED,
       // #1036 — escrow is frozen on-chain the moment raise_dispute confirms.
@@ -258,10 +272,14 @@ export async function disputePayment(
  */
 export async function submitDisputeResolution(
   id: string,
-  resolveTxHash: string
+  resolveTxHash: string,
+  organizationId?: string
 ): Promise<IPayment | null> {
-  return PaymentModel.findByIdAndUpdate(
-    id,
+  return PaymentModel.findOneAndUpdate(
+    {
+      _id: new Types.ObjectId(id),
+      ...(organizationId && { organizationId: new Types.ObjectId(organizationId) }),
+    },
     { 'escrowRelease.resolveTxHash': resolveTxHash },
     { new: true }
   ).lean();

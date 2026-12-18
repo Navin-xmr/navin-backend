@@ -20,8 +20,7 @@ export function errorMiddleware(): ErrorRequestHandler {
         success: false,
         message,
         data: null,
-        error: { code }, // Standardized envelope for frontend
-        ...(details && { details }),
+        error: { code, ...(details !== undefined && { details }) },
         ...(isDev && { stack: err.stack }),
       });
     };
@@ -62,8 +61,10 @@ export function errorMiddleware(): ErrorRequestHandler {
         success: false,
         message: err.message,
         data: null,
-        error: { code: err.code },
-        ...(err.details !== undefined && { details: err.details }),
+        error: {
+          code: err.code,
+          ...(err.details !== undefined && { details: err.details }),
+        },
         ...(isDev && { stack: err.stack }),
       });
     }

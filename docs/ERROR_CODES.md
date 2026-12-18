@@ -11,7 +11,7 @@ All error codes follow the naming convention: `ERR_<DOMAIN>_<DESCRIPTION>` or `E
 | HTTP Status | Error Code                        | Description                                                              | Example Endpoints                                                | When Returned                                                                |
 | ----------- | --------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | **400**     | `ERR_BAD_REQUEST`                 | Invalid request syntax or parameters                                     | All endpoints                                                    | Malformed JSON body, invalid query parameters                                |
-| **400**     | `VALIDATION_ERROR`                | Request validation failed (Zod schema)                                   | All endpoints                                                    | Missing required fields, invalid field types, constraints violated           |
+| **400**     | `ERR_VALIDATION_FAILED`            | Request validation failed (Zod schema)                                   | All endpoints                                                    | Missing required fields, invalid field types, constraints violated           |
 | **400**     | `ERR_AUTH_INVALID_RESET_TOKEN`    | Password-reset token is invalid or expired                               | Auth password-reset endpoint                                     | Token is invalid, expired, wrong type, or references a missing user          |
 | **401**     | `ERR_AUTH_INVALID`                | Missing or invalid authentication token                                  | All protected endpoints                                          | Missing `Authorization` header, malformed JWT, expired token                 |
 | **401**     | `ERR_AUTH_TOKEN_REVOKED`          | JWT has been explicitly revoked                                          | All protected endpoints, `GET /api/events`                       | User logged out; token blocklisted in Redis before natural expiry            |
@@ -43,9 +43,13 @@ All error responses follow this envelope:
   "success": false,
   "message": "Human-readable error description",
   "data": null,
-  "code": "ERR_CODE_STRING"
+  "error": {
+    "code": "ERR_CODE_STRING"
+  }
 }
 ```
+
+Errors with structured details include them as `error.details`.
 
 ### Example Error Response
 
@@ -65,9 +69,18 @@ Content-Type: application/json
 ```json
 {
   "success": false,
-  "message": "Validation failed: email must be a valid email address",
+  "message": "Validation error",
   "data": null,
-  "code": "VALIDATION_ERROR"
+  "error": {
+    "code": "ERR_VALIDATION_FAILED",
+    "details": [
+      {
+        "path": "email",
+        "message": "Invalid email",
+        "code": "invalid_string"
+      }
+    ]
+  }
 }
 ```
 
@@ -78,7 +91,9 @@ Content-Type: application/json
   "success": false,
   "message": "User with this email already exists",
   "data": null,
-  "code": "ERR_DUPLICATE_KEY"
+  "error": {
+    "code": "ERR_DUPLICATE_KEY"
+  }
 }
 ```
 
@@ -150,12 +165,8 @@ Content-Type: application/json
 ### Validation Errors
 
 - `ERR_BAD_REQUEST` (400) — Malformed request
-- `VALIDATION_ERROR` (400) — Zod schema validation failure. This is the literal
-  `code` string emitted by `validateRequest` in
-  `src/shared/validation/validate.ts` for 400 schema failures.
-- `ERR_VALIDATION_FAILED` (400) — Legacy alias: the value of
-  `ErrorCodes.VALIDATION_ERROR` in `src/shared/http/errors.ts`. Both strings
-  are registered in the Swagger `ErrorCode` enum; clients must accept either.
+- `ERR_VALIDATION_FAILED` (400) — Zod schema validation failure. Field-level
+  issues are returned as `error.details[]`.
 
 ### Rate Limiting
 
@@ -188,7 +199,7 @@ RateLimit-Remaining: 0
 ### Events / Real-time Errors
 
 - `ERR_EVENTS_POLL_FAILED` (502) — Redis event store unavailable; polling fallback could not retrieve recent events
-- `VALIDATION_ERROR` (400) — Schema validation failed
+- `ERR_VALIDATION_FAILED` (400) — Schema validation failed
 
 ### Chain Errors
 
@@ -275,18 +286,18 @@ const client = axios.create({ baseURL: 'http://localhost:3000/api' });
 client.interceptors.response.use(
   response => response.data,
   error => {
-    if (error.response?.data?.code === 'ERR_AUTH_INVALID') {
+    if (error.response?.data?.error?.code === 'ERR_AUTH_INVALID') {
       // Handle authentication error
       localStorage.removeItem('authToken');
       window.location.href = '/login';
-    } else if (error.response?.data?.code === 'ERR_AUTH_TOKEN_REVOKED') {
+    } else if (error.response?.data?.error?.code === 'ERR_AUTH_TOKEN_REVOKED') {
       // Token was explicitly revoked (e.g. user logged out on another tab/device)
       localStorage.removeItem('authToken');
       window.location.href = '/login';
-    } else if (error.response?.data?.code === 'ERR_PERMISSION_DENIED') {
+    } else if (error.response?.data?.error?.code === 'ERR_PERMISSION_DENIED') {
       // Handle permission error
       console.error('Access denied:', error.response.data.message);
-    } else if (error.response?.data?.code === 'VALIDATION_ERROR') {
+    } else if (error.response?.data?.error?.code === 'ERR_VALIDATION_FAILED') {
       // Handle validation error
       console.error('Validation error:', error.response.data.message);
     }
@@ -301,7 +312,7 @@ client.interceptors.response.use(
 
 ```bash
 curl -X GET http://localhost:3000/api/shipments
-# Response: {"success":false,"message":"Missing or invalid token","data":null,"code":"ERR_AUTH_INVALID"}
+# Response: {"success":false,"message":"Missing or invalid token","data":null,"error":{"code":"ERR_AUTH_INVALID"}}
 ```
 
 **403 - Permission Error:**
@@ -309,7 +320,7 @@ curl -X GET http://localhost:3000/api/shipments
 ```bash
 curl -X GET http://localhost:3000/api/shipments \
   -H "Authorization: Bearer <viewer_token>"
-# Response: {"success":false,"message":"Insufficient permissions","data":null,"code":"ERR_PERMISSION_DENIED"}
+# Response: {"success":false,"message":"Insufficient permissions","data":null,"error":{"code":"ERR_PERMISSION_DENIED"}}
 ```
 
 **400 - Validation Error:**
@@ -318,13 +329,13 @@ curl -X GET http://localhost:3000/api/shipments \
 curl -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"invalid"}'
-# Response: {"success":false,"message":"Validation failed: password is required","data":null,"code":"VALIDATION_ERROR"}
+# Response: {"success":false,"message":"Validation error","data":null,"error":{"code":"ERR_VALIDATION_FAILED","details":[{"path":"password","message":"Required","code":"invalid_type"}]}}
 ```
 
 ## FAQ
 
 **Q: How do I distinguish between different types of 400 errors?**  
-A: Check the `code` field. `ERR_BAD_REQUEST` indicates malformed syntax, while `VALIDATION_ERROR` indicates schema violations.
+A: Check `error.code`. `ERR_BAD_REQUEST` indicates malformed syntax, while `ERR_VALIDATION_FAILED` indicates schema violations.
 
 **Q: What should I do when I receive a 500 error?**  
 A: Implement exponential backoff retry logic. The error is transient and the backend team has been notified.

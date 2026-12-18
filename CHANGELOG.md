@@ -139,6 +139,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Aligned request validation errors with `ERR_VALIDATION_FAILED` and returned field details inside `error`.
+- Added role restrictions and authenticated-organization scoping to payment and settlement reads and mutations.
 - The indexer no longer puts `milestoneEvent` in both `$setOnInsert` and `$set` of its `LedgerBlock` upsert; MongoDB rejects a path in two update operators, and the mocked tests could not see it (#1077).
 - Restored per-account Stellar signing serialization and bounded `tx_bad_seq` retries (#692)
 - Repaired merge-corrupted `src/config/index.ts` and duplicate keys in `src/env.ts` so `npm run build` succeeds (#396)

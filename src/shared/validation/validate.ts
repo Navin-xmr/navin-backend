@@ -1,7 +1,7 @@
 import type { RequestHandler } from 'express';
 import type { ZodSchema } from 'zod';
 import { ZodError } from 'zod';
-import { AppError } from '../http/errors.js';
+import { AppError, ErrorCodes } from '../http/errors.js';
 
 type ValidationSchemas = {
   body?: ZodSchema;
@@ -30,13 +30,13 @@ export function validateRequest(input: ValidationSchemas): RequestHandler {
               message: 'Validation error',
               details,
             }),
-            'VALIDATION_ERROR'
+            ErrorCodes.VALIDATION_ERROR
           )
         );
         return;
       }
 
-      next(new AppError(400, 'Validation error', 'VALIDATION_ERROR'));
+      next(new AppError(400, 'Validation error', ErrorCodes.VALIDATION_ERROR));
     }
   };
 }

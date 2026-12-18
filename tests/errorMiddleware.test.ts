@@ -4,10 +4,12 @@ import { jest } from '@jest/globals';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { z } from 'zod';
 import { errorMiddleware } from '../src/shared/http/errorMiddleware.js';
 import { AppError, ErrorCodes } from '../src/shared/http/errors.js';
 import { logger } from '../src/shared/logger/logger.js';
 import { CHAIN_ERROR_MAP } from '../src/shared/types/chain.js';
+import { validateRequest } from '../src/shared/validation/validate.js';
 
 function buildTestApp(err: unknown) {
   const app = express();
@@ -45,8 +47,8 @@ describe('errorMiddleware', () => {
           expect(res.body.message).toBe('Chain contract error: ' + name);
           expect(res.body.error.code).toBe(code);
           expect(code).toMatch(/^ERR_CHAIN_/);
-          expect(res.body.details).toEqual({ contractCode: 3 });
-          expect(typeof res.body.details.contractCode).toBe('number');
+          expect(res.body.error.details).toEqual({ contractCode: 3 });
+          expect(typeof res.body.error.details.contractCode).toBe('number');
         })
       );
     });
@@ -100,6 +102,35 @@ describe('errorMiddleware', () => {
       expect(res.body.success).toBe(false);
       expect(res.body.message).toContain('name is required');
       expect(res.body.error.code).toBe('ERR_VALIDATION_FAILED');
+    });
+  });
+
+  describe('request validation errors', () => {
+    it('returns the standard code, message, and field details in the error envelope', async () => {
+      const app = express();
+      app.use(express.json());
+      app.post('/test', validateRequest({ body: z.object({ email: z.string().email() }) }));
+      app.use(errorMiddleware());
+
+      const res = await request(app).post('/test').send({ email: 'invalid' });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        success: false,
+        message: 'Validation error',
+        data: null,
+        error: {
+          code: ErrorCodes.VALIDATION_ERROR,
+          details: [
+            {
+              path: 'email',
+              code: 'invalid_string',
+            },
+          ],
+        },
+      });
+      expect(res.body.details).toBeUndefined();
+      expect(res.body.error.details[0].message).toEqual(expect.any(String));
     });
   });
 

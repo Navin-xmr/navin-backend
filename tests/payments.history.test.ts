@@ -13,7 +13,7 @@ const USER_ID = new Types.ObjectId().toString();
 // ── Repo mock ────────────────────────────────────────────────────────────────
 const getPaymentsByOrganizationMock =
   jest.fn<(orgId: string, filters?: unknown) => Promise<unknown>>();
-const getPaymentByIdMock = jest.fn<(id: string) => Promise<unknown>>();
+const getPaymentByIdMock = jest.fn<(id: string, organizationId?: string) => Promise<unknown>>();
 
 jest.resetModules();
 await jest.unstable_mockModule('../src/modules/payments/payments.repo.js', () => ({
@@ -140,18 +140,22 @@ describe('getPaymentByIdService', () => {
   it('returns payment when found', async () => {
     getPaymentByIdMock.mockResolvedValue(makePayment());
 
-    const result = await getPaymentByIdService(PAYMENT_ID);
+    const result = await getPaymentByIdService(PAYMENT_ID, ORGANIZATION_ID);
 
     expect(result).toMatchObject({ amount: 100, tokenType: 'USDC' });
+    expect(getPaymentByIdMock).toHaveBeenCalledWith(PAYMENT_ID, ORGANIZATION_ID);
   });
 
-  it('throws 404 AppError when payment not found', async () => {
+  it('throws 404 when the payment is missing or belongs to another organization', async () => {
     getPaymentByIdMock.mockResolvedValue(null);
 
-    await expect(getPaymentByIdService('nonexistent-id')).rejects.toMatchObject({
+    await expect(
+      getPaymentByIdService('nonexistent-id', SCOPED_ORGANIZATION_ID)
+    ).rejects.toMatchObject({
       statusCode: 404,
       code: 'ERR_PAYMENT_NOT_FOUND',
     });
+    expect(getPaymentByIdMock).toHaveBeenCalledWith('nonexistent-id', SCOPED_ORGANIZATION_ID);
   });
 });
 
@@ -189,6 +193,18 @@ describe('getPaymentsController', () => {
 
     expect(getPaymentsByOrganizationMock).toHaveBeenCalledWith(
       SCOPED_ORGANIZATION_ID,
+      expect.any(Object)
+    );
+  });
+
+  it('does not let a query organizationId override the authenticated organization', async () => {
+    getPaymentsByOrganizationMock.mockResolvedValue(makePage({ data: [], total: 0 }));
+
+    const { req, res } = makeReqRes({ organizationId: EMPTY_ORGANIZATION_ID });
+    await getPaymentsController(req, res, jest.fn() as never);
+
+    expect(getPaymentsByOrganizationMock).toHaveBeenCalledWith(
+      ORGANIZATION_ID,
       expect.any(Object)
     );
   });

@@ -53,7 +53,7 @@ info:
 
     ## Error handling
     Errors return JSON with `success: false`, a human-readable `message`, `data: null`, and an
-    `error.code` string (plus optional `details` for validation failures). Common HTTP statuses
+    `error.code` string (plus optional `error.details` for validation failures). Common HTTP statuses
     include 400 (validation / bad request), 401 (missing or invalid credentials), 403
     (insufficient role), 404 (resource not found), and 409 (conflict such as duplicate email).
   contact:
@@ -3761,8 +3761,9 @@ paths:
       operationId: payments_get_payments
       tags:
         - Payments
+      x-required-role: [ADMIN, MANAGER, VIEWER]
       summary: Get payments history (legacy — prefer /api/settlements)
-      description: Returns settlement records for the authenticated user's organization. Both `/api/payments` and `/api/settlements` resolve to the same router.
+      description: Returns settlement records scoped to the authenticated user's organization. Both `/api/payments` and `/api/settlements` resolve to the same router.
       security:
         - bearerAuth: []
       parameters:
@@ -3772,11 +3773,6 @@ paths:
             type: string
             enum: [Pending, Escrowed, Released, Failed, Disputed]
           description: Filter payments by status.
-        - in: query
-          name: organizationId
-          schema:
-            type: string
-          description: Optional organization filter (validated by GetPaymentsQuerySchema).
         - in: query
           name: shipmentId
           schema:
@@ -3945,6 +3941,7 @@ paths:
   /api/payments/summary:
     get:
       summary: Get settlement summary (legacy payments alias)
+      x-required-role: [ADMIN, MANAGER, VIEWER]
       description: |
         Legacy alias of `GET /api/settlements/summary` — both `/api/payments` and
         `/api/settlements` resolve to the same router. Returns aggregated
@@ -4008,10 +4005,12 @@ paths:
       operationId: payments_get_payments_id
       tags:
         - Payments
+      x-required-role: [ADMIN, MANAGER, VIEWER]
       summary: Get payment / settlement by ID
       description: |
         Returns a single settlement (same handler as `GET /api/settlements/{id}`).
-        Requires JWT authentication. No additional role gate beyond `requireAuth`.
+        Requires JWT authentication and an ADMIN, MANAGER, or VIEWER role. The
+        settlement must belong to the authenticated user's organization.
       security:
         - bearerAuth: []
       parameters:
@@ -4043,8 +4042,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Settlement not found (`ERR_PAYMENT_NOT_FOUND`)
+          description: Settlement not found or outside the authenticated user's organization (`ERR_PAYMENT_NOT_FOUND`)
           content:
             application/json:
               schema:
@@ -4059,7 +4060,8 @@ paths:
       summary: Update payment / settlement status
       description: |
         Advances settlement lifecycle status and optionally records `stellarTxHash`.
-        Requires JWT auth and ADMIN or SUPER_ADMIN.
+        Requires JWT auth and ADMIN or SUPER_ADMIN. The settlement must belong
+        to the authenticated user's organization.
       security:
         - bearerAuth: []
       parameters:
@@ -4120,7 +4122,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: Payment not found (`ERR_PAYMENT_NOT_FOUND`)
+          description: Payment not found or outside the authenticated user's organization (`ERR_PAYMENT_NOT_FOUND`)
           content:
             application/json:
               schema:
@@ -4134,7 +4136,8 @@ paths:
         and `/api/settlements` resolve to the same router. Transitions the
         settlement status to `Disputed` and records dispute metadata
         (`disputedAt`, `disputeReason`, `additionalNotes`) in `escrowRelease`.
-        Requires JWT auth and ADMIN or MANAGER role.
+        Requires JWT auth and ADMIN or MANAGER role. The settlement must belong
+        to the authenticated user's organization.
       security:
         - bearerAuth: []
       x-required-role: [ADMIN, MANAGER]
@@ -4202,8 +4205,9 @@ paths:
       operationId: settlements_get_settlements
       tags:
         - Settlements
+      x-required-role: [ADMIN, MANAGER, VIEWER]
       summary: List settlements
-      description: Returns settlement records for the authenticated user's organization (cursor-paginated).
+      description: Returns settlements scoped to the authenticated user's organization (cursor-paginated).
       security:
         - bearerAuth: []
       parameters:
@@ -4213,11 +4217,6 @@ paths:
             type: string
             enum: [Pending, Escrowed, Released, Failed, Disputed]
           description: Filter by status.
-        - in: query
-          name: organizationId
-          schema:
-            type: string
-          description: Optional organization filter.
         - in: query
           name: shipmentId
           schema:
@@ -4367,10 +4366,11 @@ paths:
       operationId: settlements_get_settlements_summary
       tags:
         - Settlements
+      x-required-role: [ADMIN, MANAGER, VIEWER]
       summary: Get settlement summary with sparkline
       description: |
         Returns aggregated settlement totals and a per-day sparkline array for the chosen period.
-        Results are cached in Redis for 5 minutes.
+        Results are scoped to the authenticated user's organization and cached in Redis for 5 minutes.
       security:
         - bearerAuth: []
       parameters:
@@ -4429,8 +4429,9 @@ paths:
       operationId: settlements_get_settlements_id
       tags:
         - Settlements
+      x-required-role: [ADMIN, MANAGER, VIEWER]
       summary: Get settlement detail
-      description: Returns full settlement detail including escrowRelease subdocument.
+      description: Returns full settlement detail including escrowRelease subdocument, scoped to the authenticated user's organization.
       security:
         - bearerAuth: []
       parameters:
@@ -4472,7 +4473,8 @@ paths:
         Canonical settlement status transition — contract-identical to
         `PATCH /api/payments/{id}/status` (both paths share the payments router).
         Advances settlement lifecycle status and optionally records
-        `stellarTxHash`. Requires JWT auth and ADMIN or SUPER_ADMIN.
+        `stellarTxHash`. Requires JWT auth and ADMIN or SUPER_ADMIN. The
+        settlement must belong to the authenticated user's organization.
       security:
         - bearerAuth: []
       x-required-role: [ADMIN, SUPER_ADMIN]
@@ -4529,7 +4531,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: Settlement not found (`ERR_PAYMENT_NOT_FOUND`)
+          description: Settlement not found or outside the authenticated user's organization (`ERR_PAYMENT_NOT_FOUND`)
           content:
             application/json:
               schema:
@@ -4545,7 +4547,8 @@ paths:
       description: |
         Transitions the settlement status to `Disputed` and records dispute metadata
         (`disputedAt`, `disputeReason`, `additionalNotes`) in `escrowRelease`.
-        Restricted to ADMIN and MANAGER roles.
+        Restricted to ADMIN and MANAGER roles. The settlement must belong to the
+        authenticated user's organization.
       security:
         - bearerAuth: []
       parameters:
@@ -4600,7 +4603,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: Settlement not found
+          description: Settlement not found or outside the authenticated user's organization
           content:
             application/json:
               schema:
@@ -4832,7 +4835,7 @@ paths:
                         items:
                           type: string
         '400':
-          description: Validation error or bad request (`ERR_BAD_REQUEST` / `VALIDATION_ERROR`)
+          description: Validation error or bad request (`ERR_BAD_REQUEST` / `ERR_VALIDATION_FAILED`)
           content:
             application/json:
               schema:
@@ -5360,11 +5363,11 @@ paths:
                 message: Validation failed - limit must be between 1 and 100
                 data: null
                 error:
-                  code: VALIDATION_ERROR
-                details:
-                  - path: limit
-                    message: limit must be between 1 and 100
-                    code: too_big
+                  code: ERR_VALIDATION_FAILED
+                  details:
+                    - path: limit
+                      message: limit must be between 1 and 100
+                      code: too_big
     post:
       operationId: shipments_post_shipments
       tags:
@@ -7649,36 +7652,37 @@ components:
               description: |
                 Machine-readable error code for programmatic handling.
                 See docs/ERROR_CODES.md for the complete registry.
+            details:
+              description: Optional structured details for the error.
+              oneOf:
+                - type: array
+                  items:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                        example: email
+                        description: JSON path to the field that failed validation
+                      message:
+                        type: string
+                        example: Invalid email format
+                        description: Human-readable validation error message
+                      code:
+                        type: string
+                        example: invalid_string
+                        description: Zod validation error code (see Zod documentation)
+                - type: object
           description: Error details container with machine-readable code
-        details:
-          type: array
-          nullable: true
-          description: Optional field-level validation details (present for 400/422 validation errors)
-          items:
-            type: object
-            properties:
-              path:
-                type: string
-                example: email
-                description: JSON path to the field that failed validation
-              message:
-                type: string
-                example: Invalid email format
-                description: Human-readable validation error message
-              code:
-                type: string
-                example: invalid_string
-                description: Zod validation error code (see Zod documentation)
       example:
         success: false
         message: Validation failed - email must be a valid email address
         data: null
         error:
-          code: VALIDATION_ERROR
-        details:
-          - path: email
-            message: Invalid email format
-            code: invalid_string
+          code: ERR_VALIDATION_FAILED
+          details:
+            - path: email
+              message: Invalid email format
+              code: invalid_string
     CreateShipmentRequest:
       type: object
       required:
@@ -8072,7 +8076,6 @@ components:
     ErrorCode:
       type: string
       enum:
-        - VALIDATION_ERROR
         - ERR_AUTH_INVALID
         - ERR_PERMISSION_DENIED
         - ERR_NOT_FOUND
@@ -8120,15 +8123,13 @@ components:
         - ERR_FILE_DELETE_FAILED
       description: |
         Exhaustive machine-readable error code registry. Every value of
-        `ErrorCodes` in src/shared/http/errors.ts is listed below, plus the
-        `VALIDATION_ERROR` literal emitted by validateRequest for 400 schema
-        failures. Referenced from ErrorResponse. See docs/ERROR_CODES.md for details.
-        - VALIDATION_ERROR: Schema validation failed (400)
+        `ErrorCodes` in src/shared/http/errors.ts is listed below.
+        Referenced from ErrorResponse. See docs/ERROR_CODES.md for details.
         - ERR_AUTH_INVALID: Invalid or missing authentication token (401)
         - ERR_PERMISSION_DENIED: Insufficient role permissions (403)
         - ERR_NOT_FOUND: Generic resource not found (404)
         - ERR_BAD_REQUEST: Malformed request (400)
-        - ERR_VALIDATION_FAILED: Schema validation failed (400, legacy alias of VALIDATION_ERROR)
+        - ERR_VALIDATION_FAILED: Schema validation failed (400)
         - ERR_INTERNAL_SERVER_ERROR: Unhandled server error (500)
         - ERR_SHIPMENT_NOT_FOUND: Specific shipment not found (404)
         - ERR_SHIPMENT_INVALID_TRANSITION: Shipment status transition not allowed (400)

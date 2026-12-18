@@ -142,6 +142,39 @@ describe('getSettlementSummaryService', () => {
     expect(redisGet).toHaveBeenCalledTimes(2);
   });
 
+  it('does not share cached summaries across organizations', async () => {
+    const firstOrganizationTotals = {
+      totalReleased: 100,
+      totalInEscrow: 20,
+      totalPending: 10,
+    };
+    const secondOrganizationTotals = {
+      totalReleased: 900,
+      totalInEscrow: 200,
+      totalPending: 100,
+    };
+    aggregateSettlementSummaryMock
+      .mockResolvedValueOnce(firstOrganizationTotals)
+      .mockResolvedValueOnce(secondOrganizationTotals);
+    buildSettlementSparklineMock.mockResolvedValue(makeSparkline(7));
+
+    const first = await getSettlementSummaryService(ORGANIZATION_ID, 'week');
+    const second = await getSettlementSummaryService(SECOND_ORGANIZATION_ID, 'week');
+
+    expect(first.totalReleased).toBe(firstOrganizationTotals.totalReleased);
+    expect(second.totalReleased).toBe(secondOrganizationTotals.totalReleased);
+    expect(aggregateSettlementSummaryMock).toHaveBeenNthCalledWith(
+      1,
+      ORGANIZATION_ID,
+      expect.any(Date)
+    );
+    expect(aggregateSettlementSummaryMock).toHaveBeenNthCalledWith(
+      2,
+      SECOND_ORGANIZATION_ID,
+      expect.any(Date)
+    );
+  });
+
   it('repo receives correct `since` date aligned to start of day UTC', async () => {
     aggregateSettlementSummaryMock.mockResolvedValue(makeTotals());
     buildSettlementSparklineMock.mockResolvedValue(makeSparkline(7));
