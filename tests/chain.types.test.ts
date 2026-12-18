@@ -1,10 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, createHash } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from '@jest/globals';
 
 import { AppError, ErrorCodes } from '../src/shared/http/errors.js';
 import {
+  ABI_CHECKSUM,
   CHAIN_CONTRACT_ERRORS,
   CHAIN_ERROR_MAP,
   CHAIN_EVENT_NAMES,
@@ -237,5 +238,92 @@ describe('chain errors', () => {
     expect(err.code).toBe(ErrorCodes.CHAIN_UNKNOWN);
     expect(err.statusCode).toBe(502);
     expect(err.details).toEqual({ contractCode: 999 });
+  });
+});
+
+describe('ABI checksum pin', () => {
+  it('ABI_CHECKSUM matches the vendored ABI file on disk', () => {
+    const abiPath = join(process.cwd(), 'contracts/abi/navin-escrow.abi.json');
+    const actual = createHash('sha256').update(readFileSync(abiPath)).digest('hex');
+    expect(ABI_CHECKSUM).toBe(actual);
+  });
+
+  it('ABI_CHECKSUM matches contracts/abi/navin-escrow.abi.sha256', () => {
+    const shaPath = join(process.cwd(), 'contracts/abi/navin-escrow.abi.sha256');
+    const pinned = readFileSync(shaPath, 'utf8').trim();
+    expect(ABI_CHECKSUM).toBe(pinned);
+  });
+
+  it('vendored ABI spec_version matches CHAIN_SPEC_VERSION', () => {
+    const abiPath = join(process.cwd(), 'contracts/abi/navin-escrow.abi.json');
+    const abi = JSON.parse(readFileSync(abiPath, 'utf8')) as { spec_version: string };
+    expect(abi.spec_version).toBe(CHAIN_SPEC_VERSION);
+  });
+});
+
+describe('ABI round-trip: every ABI function has a Zod schema + inferred type', () => {
+  const abiPath = join(process.cwd(), 'contracts/abi/navin-escrow.abi.json');
+  const abi = JSON.parse(readFileSync(abiPath, 'utf8')) as {
+    functions: Record<string, { auth: string; inputs: { name: string; type: string }[] }>;
+  };
+
+  it('every ABI function name appears in CHAIN_FUNCTIONS', () => {
+    for (const fnName of Object.keys(abi.functions)) {
+      expect(CHAIN_FUNCTIONS).toContain(fnName);
+    }
+  });
+
+  it('every ABI function has a matching ChainFunctionArgsSchemas entry', () => {
+    for (const fnName of Object.keys(abi.functions)) {
+      expect(ChainFunctionArgsSchemas[fnName as keyof typeof ChainFunctionArgsSchemas]).toBeDefined();
+    }
+  });
+
+  it('every ABI function auth rule is reflected in CHAIN_FUNCTION_AUTH', () => {
+    for (const [fnName, fnSpec] of Object.entries(abi.functions)) {
+      expect(CHAIN_FUNCTION_AUTH[fnName as keyof typeof CHAIN_FUNCTION_AUTH]).toBe(fnSpec.auth);
+    }
+  });
+
+  it('every ABI function has an args fixture that round-trips', () => {
+    const fns = loadFixture<{
+      spec_version: string;
+      args: Record<string, Json>;
+    }>('functions.json');
+    for (const fnName of Object.keys(abi.functions)) {
+      const schema = ChainFunctionArgsSchemas[fnName as keyof typeof ChainFunctionArgsSchemas];
+      const fixture = fns.args[fnName];
+      expect(fixture).toBeDefined();
+      const parsed = schema.parse(fixture);
+      expect(parsed).toEqual(fixture);
+    }
+  });
+
+  describe('strict: mutated fixtures are rejected', () => {
+    const fns = loadFixture<{
+      spec_version: string;
+      args: Record<string, Json>;
+    }>('functions.json');
+
+    it.each(Object.keys(abi.functions).map(fn => [fn] as const))(
+      '%s rejects an unknown extra field',
+      fn => {
+        const schema = ChainFunctionArgsSchemas[fn as keyof typeof ChainFunctionArgsSchemas];
+        const fixture = fns.args[fn]!;
+        expect(schema.safeParse({ ...fixture, _unexpected: 'drift' }).success).toBe(false);
+      }
+    );
+
+    it.each(
+      Object.keys(abi.functions).flatMap(fn => {
+        const fixture = fns.args[fn]!;
+        return Object.keys(fixture).map(key => [fn, key] as const);
+      })
+    )('%s rejects when required field "%s" is missing', (fn, key) => {
+      const schema = ChainFunctionArgsSchemas[fn as keyof typeof ChainFunctionArgsSchemas];
+      const fixture = fns.args[fn]!;
+      const { [key]: _removed, ...rest } = fixture;
+      expect(schema.safeParse(rest).success).toBe(false);
+    });
   });
 });
