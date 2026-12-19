@@ -128,6 +128,14 @@ export function checkAndAlertContractVersion(
   return isMatch;
 }
 
+export const DEFAULT_REVERIFY_BATCH_SIZE = 100;
+export const DEFAULT_REVERIFY_CONCURRENCY = 8;
+
+export interface ReverifyAnchoredBlocksOptions {
+  batchSize?: number;
+  concurrency?: number;
+}
+
 /**
  * Idempotently advance `confirmations`/`verified` for every anchored event class
  * (shipment anchors, status updates, milestones and escrow). Re-running at a
@@ -135,9 +143,12 @@ export function checkAndAlertContractVersion(
  */
 export async function reverifyAnchoredBlocks(
   adapter: ChainAdapter,
-  threshold: number = confirmationThreshold()
+  threshold: number = confirmationThreshold(),
+  options: ReverifyAnchoredBlocksOptions = {}
 ): Promise<number> {
-  let reverified = 0;
+  const batchSize = Math.max(1, options.batchSize ?? DEFAULT_REVERIFY_BATCH_SIZE);
+  const concurrency = Math.max(1, options.concurrency ?? DEFAULT_REVERIFY_CONCURRENCY);
+
   type PendingBlock = {
     _id: string;
     ledger: number;
@@ -146,25 +157,75 @@ export async function reverifyAnchoredBlocks(
   };
   let pending: PendingBlock[];
   try {
-    pending = await LedgerBlock.find({ verified: { $ne: true } }).lean<PendingBlock[]>();
+    pending = await LedgerBlock.find({ verified: { $ne: true } })
+      .sort({ ledger: 1 })
+      .limit(batchSize)
+      .lean<PendingBlock[]>();
   } catch {
     // Graceful fallback for un-connected DB in isolated unit tests
     return 0;
   }
 
-  for (const block of pending) {
-    const confirmations = await adapter.getConfirmationCount(block.ledger);
-    const verified = confirmations >= threshold;
-    if (confirmations < (block.confirmations ?? 0)) continue;
-    if (!verified && confirmations === (block.confirmations ?? 0)) continue;
-    await LedgerBlock.updateOne({ _id: block._id }, { $set: { confirmations, verified } });
-    if (verified) {
-      reverified += 1;
-      // #1044 — lag from the chain event time to the moment verification succeeded.
-      observeConfirmationLag(block.metadata?.eventName ?? '', block.metadata?.ledgerClosedAt);
+  if (pending.length === 0) {
+    return 0;
+  }
+
+  const bulkOps: Array<{
+    updateOne: {
+      filter: { _id: string };
+      update: { $set: { confirmations: number; verified: boolean } };
+    };
+  }> = [];
+  const newlyVerified: PendingBlock[] = [];
+
+  for (let i = 0; i < pending.length; i += concurrency) {
+    const chunk = pending.slice(i, i + concurrency);
+    const settled = await Promise.allSettled(
+      chunk.map(async block => ({
+        block,
+        confirmations: await adapter.getConfirmationCount(block.ledger),
+      }))
+    );
+
+    for (let j = 0; j < settled.length; j += 1) {
+      const outcome = settled[j];
+      const block = chunk[j];
+      if (outcome.status === 'rejected') {
+        logger.warn(
+          { err: outcome.reason, blockId: block._id, ledger: block.ledger },
+          'Failed to fetch confirmation count during anchored block reverification'
+        );
+        continue;
+      }
+
+      const { confirmations } = outcome.value;
+      const verified = confirmations >= threshold;
+      const prevConfirmations = block.confirmations ?? 0;
+      if (confirmations < prevConfirmations) continue;
+      if (!verified && confirmations === prevConfirmations) continue;
+
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: block._id },
+          update: { $set: { confirmations, verified } },
+        },
+      });
+      if (verified) {
+        newlyVerified.push(block);
+      }
     }
   }
-  return reverified;
+
+  if (bulkOps.length > 0) {
+    await LedgerBlock.bulkWrite(bulkOps, { ordered: false });
+  }
+
+  for (const block of newlyVerified) {
+    // #1044 — lag from the chain event time to the moment verification succeeded.
+    observeConfirmationLag(block.metadata?.eventName ?? '', block.metadata?.ledgerClosedAt);
+  }
+
+  return newlyVerified.length;
 }
 
 export interface IndexOptions {

@@ -115,8 +115,9 @@ LedgerBlockSchema.index({ milestoneEvent: 1, createdAt: -1 });
 // Allows fast lookup / deduplication by on-chain data hash.
 LedgerBlockSchema.index({ dataHash: 1 }, { sparse: true });
 
-// #1058 — supports idempotent re-verification scans of not-yet-confirmed blocks.
+// #1058 / #1155 — supports bounded, soft-delete-aware re-verification scans of unverified blocks.
 LedgerBlockSchema.index({ verified: 1, ledger: 1 });
+LedgerBlockSchema.index({ verified: 1, deletedAt: 1, ledger: 1 });
 
 // P13-02 — DB-enforced deduplication on idempotencyKey.
 // Partial index excludes legacy rows without a key so they remain unaffected.
