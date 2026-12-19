@@ -42,7 +42,9 @@ const assertType = <T extends true>(): T => true as T;
 // ─── Port types are the spec types (no redefinition) ────────────────────────
 assertType<Equals<AnchorEventInput, AnchorArgs>>();
 assertType<Equals<ReleaseEscrowInput, ReleaseEscrowArgs>>();
-assertType<Equals<ChainEventCursor, string>>();
+assertType<
+  Equals<ChainEventCursor, string | { id: ChainEvent['id']; ledger: number }>
+>();
 assertType<Equals<Awaited<ReturnType<ChainAdapter['anchorEvent']>>, AnchorResult>>();
 assertType<Equals<Awaited<ReturnType<ChainAdapter['releaseEscrow']>>, EscrowResult>>();
 assertType<Equals<ReturnType<ChainAdapter['streamEvents']>, AsyncIterable<ChainEvent>>>();
