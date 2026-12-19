@@ -20,34 +20,127 @@ import type {
   TelemetryUpdatePayload,
 } from '../../shared/types/socketEvents.js';
 
+export const DEFAULT_FANOUT_CACHE_TTL_MS = 30_000;
+export const DEFAULT_FANOUT_CACHE_MAX_ENTRIES = 1_000;
+
+interface ShipmentFanoutCacheEntry {
+  userIds: string[];
+  orgIds: string[];
+  expiresAt: number;
+}
+
+const shipmentFanoutCache = new Map<string, ShipmentFanoutCacheEntry>();
+const inFlightLookups = new Map<string, Promise<string[]>>();
+
+/** Evicts cached recipient user IDs for a specific shipment (e.g., on participant change). */
+export function invalidateShipmentFanoutCache(shipmentId: string): void {
+  shipmentFanoutCache.delete(shipmentId);
+}
+
+/** Evicts all cached shipment entries referencing an organization (e.g., on org membership change). */
+export function invalidateOrganizationFanoutCache(organizationId: string): void {
+  for (const [shipmentId, entry] of shipmentFanoutCache.entries()) {
+    if (entry.orgIds.includes(organizationId)) {
+      shipmentFanoutCache.delete(shipmentId);
+    }
+  }
+}
+
+/** Clears all cached shipment fan-out entries. */
+export function clearShipmentFanoutCache(): void {
+  shipmentFanoutCache.clear();
+  inFlightLookups.clear();
+}
+
+function setCachedRecipients(
+  shipmentId: string,
+  orgIds: string[],
+  userIds: string[],
+  ttlMs: number
+): void {
+  if (ttlMs <= 0) return;
+  if (
+    shipmentFanoutCache.size >= DEFAULT_FANOUT_CACHE_MAX_ENTRIES &&
+    !shipmentFanoutCache.has(shipmentId)
+  ) {
+    const oldestKey = shipmentFanoutCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      shipmentFanoutCache.delete(oldestKey);
+    }
+  }
+  shipmentFanoutCache.set(shipmentId, {
+    orgIds,
+    userIds,
+    expiresAt: Date.now() + ttlMs,
+  });
+}
+
 /** User ids of every member of the organizations that own the shipment. */
-export async function getUserIdsForShipment(shipmentId: string): Promise<string[]> {
-  const shipment = await Shipment.findById(shipmentId)
-    .select({ enterpriseId: 1, logisticsId: 1 })
-    .lean<{
-      enterpriseId?: { toString: () => string } | string;
-      logisticsId?: { toString: () => string } | string;
-    }>();
+export async function getUserIdsForShipment(
+  shipmentId: string,
+  options: { ttlMs?: number; bypassCache?: boolean } = {}
+): Promise<string[]> {
+  const ttlMs = options.ttlMs ?? DEFAULT_FANOUT_CACHE_TTL_MS;
+  const now = Date.now();
 
-  if (!shipment) {
-    return [];
+  if (!options.bypassCache) {
+    const cached = shipmentFanoutCache.get(shipmentId);
+    if (cached && cached.expiresAt > now) {
+      return [...cached.userIds];
+    }
+    if (cached) {
+      shipmentFanoutCache.delete(shipmentId);
+    }
+
+    const pending = inFlightLookups.get(shipmentId);
+    if (pending) {
+      return [...(await pending)];
+    }
   }
 
-  const orgIds = [shipment.enterpriseId, shipment.logisticsId]
-    .filter((id): id is { toString: () => string } | string => Boolean(id))
-    .map(id => id.toString());
+  const lookup = (async (): Promise<string[]> => {
+    const shipment = await Shipment.findById(shipmentId)
+      .select({ enterpriseId: 1, logisticsId: 1 })
+      .lean<{
+        enterpriseId?: { toString: () => string } | string;
+        logisticsId?: { toString: () => string } | string;
+      }>();
 
-  if (orgIds.length === 0) {
-    return [];
+    if (!shipment) {
+      return [];
+    }
+
+    const orgIds = [shipment.enterpriseId, shipment.logisticsId]
+      .filter((id): id is { toString: () => string } | string => Boolean(id))
+      .map(id => id.toString());
+
+    if (orgIds.length === 0) {
+      setCachedRecipients(shipmentId, [], [], ttlMs);
+      return [];
+    }
+
+    const users = await UserModel.find({
+      organizationId: { $in: orgIds.map(id => new Types.ObjectId(id)) },
+    })
+      .select({ _id: 1 })
+      .lean<{ _id: { toString: () => string } }[]>();
+
+    const uniqueUserIds = [...new Set(users.map(user => user._id.toString()))];
+    setCachedRecipients(shipmentId, orgIds, uniqueUserIds, ttlMs);
+    return uniqueUserIds;
+  })();
+
+  if (!options.bypassCache) {
+    inFlightLookups.set(shipmentId, lookup);
   }
 
-  const users = await UserModel.find({
-    organizationId: { $in: orgIds.map(id => new Types.ObjectId(id)) },
-  })
-    .select({ _id: 1 })
-    .lean<{ _id: { toString: () => string } }[]>();
-
-  return [...new Set(users.map(user => user._id.toString()))];
+  try {
+    return [...(await lookup)];
+  } finally {
+    if (inFlightLookups.get(shipmentId) === lookup) {
+      inFlightLookups.delete(shipmentId);
+    }
+  }
 }
 
 async function fanoutToShipmentUsers(
