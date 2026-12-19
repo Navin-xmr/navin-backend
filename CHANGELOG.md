@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Organization-scoped analytics summary now matches shipment `enterpriseId` and `logisticsId` fields and casts the organization identifier to an ObjectId (#1119).
+- Payment creation can fund Soroban escrow with exact seven-decimal stroop conversion and persists the confirmed receipt (#1022).
+- Shipment status milestones can be submitted as validated contract checkpoints and retain their chain receipt (#1017).
+- Added shared receipt parity coverage for simulated and Soroban deposit and milestone bindings (#1023).
 
 ### Added
 

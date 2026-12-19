@@ -100,6 +100,7 @@ export const CreateShipmentBodySchema = z.object({
   destination: z.string().min(1),
   enterpriseId: z.string().min(1),
   logisticsId: z.string().min(1),
+  contractShipmentId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   offChainMetadata: z.record(z.unknown()).optional(),
 });
 

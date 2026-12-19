@@ -6,6 +6,7 @@ import { connectMongo } from '../infra/mongo/connection.js';
 import { config } from '../config/index.js';
 import { getBullMQConnection } from '../infra/redis/connection.js';
 import { LedgerBlock } from '../modules/ledger/ledger.model.js';
+import { Shipment } from '../modules/shipments/shipments.model.js';
 import { PaymentModel, PaymentStatus } from '../modules/payments/payments.model.js';
 import { Telemetry, TelemetryAnchorStatus } from '../modules/telemetry/telemetry.model.js';
 import { emitPaymentStatusChange } from '../infra/socket/io.js';
@@ -226,6 +227,39 @@ export async function indexStellarTransactions(
       metadata.proofHash = event.data[0];
       metadata.payee = event.data[1];
       metadata.amount = event.data[2];
+    } else if (event.name === CHAIN_EVENT_NAMES.MILESTONE) {
+      const [contractShipmentId, contractStatus, hash, timestamp, reporter, checkpoint] = event.data;
+      const shipment = await Shipment.findOne({ contractShipmentId }).select('_id').lean<{ _id: { toString(): string } }>();
+      if (!shipment) {
+        logger.warn({ contractShipmentId, eventId: event.id }, 'Milestone event has no mapped shipment');
+        continue;
+      }
+      shipmentId = shipment._id.toString();
+      const normalizedStatus = contractStatus.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
+      milestoneEvent = Object.values(MilestoneEvent).includes(normalizedStatus as MilestoneEvent)
+        ? (normalizedStatus as MilestoneEvent)
+        : MilestoneEvent.IN_TRANSIT;
+      dataHash = hash;
+      metadata.contractShipmentId = contractShipmentId;
+      metadata.checkpoint = checkpoint;
+      metadata.reporter = reporter;
+      metadata.contractStatus = contractStatus;
+      metadata.timestamp = timestamp;
+      await Shipment.updateOne(
+        { _id: shipment._id, 'milestones.chainTxHash': { $ne: event.tx_hash } },
+        {
+          $push: {
+            milestones: {
+              name: milestoneEvent,
+              timestamp: new Date(timestamp * 1000),
+              walletAddress: reporter,
+              chainTxHash: event.tx_hash,
+              chainLedger: event.ledger,
+              description: checkpoint,
+            },
+          },
+        }
+      );
     } else {
       continue;
     }

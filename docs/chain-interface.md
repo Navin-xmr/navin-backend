@@ -1,10 +1,10 @@
 # Chain Adapter Interface Specification
 
-**Status:** v1 (`CHAIN_SPEC_VERSION = 1.0.0-draft`)
+**Status:** v1.1 (`CHAIN_SPEC_VERSION = 1.1.0-draft`)
 
 This document is the normative v1 surface for Navin Backend's Stellar / Soroban integration (closes #649, supersedes DRAFT v0 / issue #360).
 
-Single source of truth for shapes: `src/shared/types/chain.ts`. Cross-repo golden vectors: `tests/fixtures/chain/{functions,events,errors}.json` (`spec_version = 1.0.0-draft`). Contracts repo: [Navin-xmr/navin-contracts](https://github.com/Navin-xmr/navin-contracts).
+Single source of truth for shapes: `src/shared/types/chain.ts`. Cross-repo golden vectors: `tests/fixtures/chain/{functions,events,errors}.json` (`spec_version = 1.1.0-draft`). Contracts repo: [Navin-xmr/navin-contracts](https://github.com/Navin-xmr/navin-contracts).
 
 > Drift rule (AGENTS.md §8): doc ↔ `chain.ts` + `CHAIN_SPEC_VERSION` ↔ fixtures `spec_version` must change in the same PR.
 
@@ -17,8 +17,12 @@ Single source of truth for shapes: `src/shared/types/chain.ts`. Cross-repo golde
 | `anchor` | `anchor(shipment_id: Symbol, data_hash: BytesN<32>, actor: Address)` | `actor` |
 | `init_escrow` | `init_escrow(payment_id: Symbol, shipment_id: Symbol, payer: Address, payee: Address, token: Address, amount: i128)` | `payer` |
 | `release_escrow` | `release_escrow(payment_id: Symbol, proof_hash: BytesN<32>)` | contract admin |
+| `deposit_escrow` | `deposit_escrow(from: Address, shipment_id: u64, amount: i128)` | `from` |
+| `record_milestone` | `record_milestone(carrier: Address, shipment_id: u64, checkpoint: Symbol, data_hash: BytesN<32>)` | `carrier` |
 
 Types: `Symbol` = `[A-Za-z0-9_]{1,32}`; `BytesN<32>` = lowercase hex64 (SHA-256); `Address` = strkey `G…`/`C…`; `token` must be contract `C…`; `amount` = positive `i128` decimal string; `payer ≠ payee`. All arg schemas `.strict()`. Result: `{ tx_hash: hex64, ledger: u32 }`.
+
+The current escrow contract also exposes `deposit_escrow` and `record_milestone`. Both use numeric `u64` shipment IDs (represented by safe integers in the backend), and deposit amounts are exact integer stroops for the configured seven-decimal token. `record_milestone` checkpoints use Soroban Symbols; the API maps eligible shipment statuses to their uppercase enum names and validates `[A-Za-z0-9_]{1,32}` before submission.
 
 ---
 
@@ -31,6 +35,7 @@ Envelope: `{ id, contract_id: C…, tx_hash: hex64, ledger: u32, ledger_closed_a
 | `anchor` | `["anchor", shipment_id: Symbol]` | `(data_hash: Bytes32Hex, ledger: u32)` |
 | `esc_init` | `["esc_init", payment_id: Symbol]` | `(shipment_id: Symbol, payer: Address, payee: Address, token: C…, amount: i128-string)` |
 | `esc_rel` | `["esc_rel", payment_id: Symbol]` | `(proof_hash: Bytes32Hex, payee: Address, amount: i128-string)` |
+| `milestone_recorded` | `["milestone_recorded"]` | `(shipment_id: u64, status: Symbol, data_hash: Bytes32Hex, timestamp: u64, reporter: Address, checkpoint: Symbol)` |
 
 Validated at ingress by `parseChainEvent()`; mismatch → `AppError(502, ERR_CHAIN_INVALID_EVENT)`.
 

@@ -31,14 +31,17 @@ import {
   TransactionBuilder,
   BASE_FEE,
 } from '@stellar/stellar-sdk';
+import { createHash } from 'node:crypto';
 import type { Account, Transaction } from '@stellar/stellar-sdk';
 
 import { config } from '../../config/index.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import {
   Bytes32HexSchema,
+  DepositEscrowArgsSchema,
   CHAIN_EVENT_NAMES,
   SymbolSchema,
+  RecordMilestoneArgsSchema,
   parseChainEvent,
 } from '../../shared/types/chain.js';
 import type { ChainEvent } from '../../shared/types/chain.js';
@@ -47,6 +50,8 @@ import type {
   AnchorEventInput,
   AnchorResult,
   ChainAdapter,
+  DepositEscrowInput,
+  RecordMilestoneInput,
   ChainErrorCode,
   ChainEventCursor,
   EscrowResult,
@@ -140,6 +145,28 @@ export class SimulatedAdapter implements ChainAdapter {
     assertBytes32(input.data_hash, 'data_hash', ErrorCodes.CHAIN_INVALID_HASH);
     const { hash, ledger } = await this.submitManageData(
       `${ANCHOR_KEY_PREFIX}${input.shipment_id}`,
+      input.data_hash
+    );
+    return { txHash: hash, ledger, simulated: true };
+  }
+
+  async depositEscrow(input: DepositEscrowInput) {
+    if (!DepositEscrowArgsSchema.safeParse(input).success) {
+      throw chainError(422, 'Invalid escrow deposit input', ErrorCodes.CHAIN_INVALID_AMOUNT);
+    }
+    const { hash, ledger } = await this.submitManageData(
+      `deposit:${input.shipment_id}`,
+      createHash('sha256').update(input.amount).digest('hex')
+    );
+    return { txHash: hash, ledger, simulated: true };
+  }
+
+  async recordMilestone(input: RecordMilestoneInput) {
+    if (!RecordMilestoneArgsSchema.safeParse(input).success) {
+      throw chainError(422, 'Invalid milestone input', ErrorCodes.CHAIN_INVALID_EVENT);
+    }
+    const { hash, ledger } = await this.submitManageData(
+      `mile:${input.shipment_id}:${Buffer.from(input.checkpoint).toString('hex').slice(0, 20)}`,
       input.data_hash
     );
     return { txHash: hash, ledger, simulated: true };

@@ -2,7 +2,7 @@
  * Chain interface — typed mirror of docs/chain-interface.md (TODO I2).
  *
  * ┌──────────────────────────────────────────────────────────────────────┐
- * │ SPEC VERSION: 1.0.0-draft  (see CHAIN_SPEC_VERSION below)            │
+ * │ SPEC VERSION: 1.1.0-draft  (see CHAIN_SPEC_VERSION below)            │
  * │ Mirrors the v1 surface defined by P6-01 (#649) / TODO I1:            │
  * │   functions  anchor · init_escrow · release_escrow (+ authz)         │
  * │   events     anchor · esc_init · esc_rel (topic + data tuples)       │
@@ -25,7 +25,7 @@ import { z } from 'zod';
 import { AppError, ErrorCodes } from '../http/errors.js';
 import type { ErrorCode } from '../http/errors.js';
 
-export const CHAIN_SPEC_VERSION = '1.0.0-draft' as const;
+export const CHAIN_SPEC_VERSION = '1.1.0-draft' as const;
 
 // ─── Soroban primitives ──────────────────────────────────────────────────────
 
@@ -105,27 +105,67 @@ export const ChainTxResultSchema = z
   })
   .strict();
 
-export const CHAIN_FUNCTIONS = ['anchor', 'init_escrow', 'release_escrow'] as const;
+export const CHAIN_FUNCTIONS = [
+  'anchor',
+  'init_escrow',
+  'release_escrow',
+  'deposit_escrow',
+  'record_milestone',
+] as const;
 export type ChainFunctionName = (typeof CHAIN_FUNCTIONS)[number];
 
 /** Who must `require_auth()` for each function, per spec. */
-export const CHAIN_FUNCTION_AUTH: Readonly<Record<ChainFunctionName, 'actor' | 'payer' | 'admin'>> =
+export const CHAIN_FUNCTION_AUTH: Readonly<
+  Record<ChainFunctionName, 'actor' | 'payer' | 'admin' | 'from' | 'carrier'>
+> =
   {
     anchor: 'actor',
     init_escrow: 'payer',
     release_escrow: 'admin',
+    deposit_escrow: 'from',
+    record_milestone: 'carrier',
   };
-
-export const ChainFunctionArgsSchemas = {
-  anchor: AnchorArgsSchema,
-  init_escrow: InitEscrowArgsSchema,
-  release_escrow: ReleaseEscrowArgsSchema,
-} as const satisfies Record<ChainFunctionName, z.ZodTypeAny>;
 
 export type AnchorArgs = z.infer<typeof AnchorArgsSchema>;
 export type InitEscrowArgs = z.infer<typeof InitEscrowArgsSchema>;
 export type ReleaseEscrowArgs = z.infer<typeof ReleaseEscrowArgsSchema>;
 export type ChainTxResult = z.infer<typeof ChainTxResultSchema>;
+
+/** Current contract deposit_escrow ABI inputs; amount is integer stroops. */
+export interface DepositEscrowArgs {
+  from: string;
+  shipment_id: number;
+  amount: string;
+}
+
+export const DepositEscrowArgsSchema = z.object({
+  from: AddressSchema,
+  shipment_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  amount: PositiveI128Schema,
+}).strict();
+
+/** Current contract record_milestone ABI inputs. */
+export interface RecordMilestoneArgs {
+  carrier: string;
+  shipment_id: number;
+  checkpoint: string;
+  data_hash: string;
+}
+
+export const RecordMilestoneArgsSchema = z.object({
+  carrier: AddressSchema,
+  shipment_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  checkpoint: SymbolSchema,
+  data_hash: Bytes32HexSchema,
+}).strict();
+
+export const ChainFunctionArgsSchemas = {
+  anchor: AnchorArgsSchema,
+  init_escrow: InitEscrowArgsSchema,
+  release_escrow: ReleaseEscrowArgsSchema,
+  deposit_escrow: DepositEscrowArgsSchema,
+  record_milestone: RecordMilestoneArgsSchema,
+} as const satisfies Record<ChainFunctionName, z.ZodTypeAny>;
 
 // ─── Events ──────────────────────────────────────────────────────────────────
 
@@ -133,6 +173,7 @@ export const CHAIN_EVENT_NAMES = {
   ANCHOR: 'anchor',
   ESCROW_INIT: 'esc_init',
   ESCROW_RELEASE: 'esc_rel',
+  MILESTONE: 'milestone_recorded',
 } as const;
 export type ChainEventName = (typeof CHAIN_EVENT_NAMES)[keyof typeof CHAIN_EVENT_NAMES];
 
@@ -182,16 +223,33 @@ export const EscrowReleaseEventSchema = z
   })
   .strict();
 
+/** topic ["milestone_recorded"] · data (shipment_id, status, data_hash, timestamp, reporter, checkpoint) */
+export const MilestoneRecordedEventSchema = z.object({
+  ...eventEnvelope,
+  name: z.literal(CHAIN_EVENT_NAMES.MILESTONE),
+  topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.MILESTONE)]),
+  data: z.tuple([
+    z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    z.string().min(1).max(32),
+    Bytes32HexSchema,
+    z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    AddressSchema,
+    SymbolSchema,
+  ]),
+}).strict();
+
 /** Runtime validator for the indexer and golden fixtures. */
 export const ChainEventSchema = z.discriminatedUnion('name', [
   AnchorEventSchema,
   EscrowInitEventSchema,
   EscrowReleaseEventSchema,
+  MilestoneRecordedEventSchema,
 ]);
 
 export type AnchorEvent = z.infer<typeof AnchorEventSchema>;
 export type EscrowInitEvent = z.infer<typeof EscrowInitEventSchema>;
 export type EscrowReleaseEvent = z.infer<typeof EscrowReleaseEventSchema>;
+export type MilestoneRecordedEvent = z.infer<typeof MilestoneRecordedEventSchema>;
 export type ChainEvent = z.infer<typeof ChainEventSchema>;
 
 // ─── Errors ──────────────────────────────────────────────────────────────────

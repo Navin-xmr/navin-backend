@@ -12,6 +12,8 @@ import { stellarNetworkPassphrase } from '../../config/stellarNetwork.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import {
   Bytes32HexSchema,
+  DepositEscrowArgsSchema,
+  RecordMilestoneArgsSchema,
   parseChainEvent,
   chainErrorToAppError,
 } from '../../shared/types/chain.js';
@@ -21,6 +23,8 @@ import type {
   AnchorResult,
   ChainAdapter,
   ChainEventCursor,
+  DepositEscrowInput,
+  RecordMilestoneInput,
   EscrowResult,
   ReleaseEscrowInput,
 } from './types.js';
@@ -79,6 +83,38 @@ export class SorobanAdapter implements ChainAdapter {
       new Address(input.actor).toScVal()
     );
 
+    const { txHash, ledger } = await this.invokePipeline(op);
+    return { txHash, ledger, simulated: false };
+  }
+
+  async depositEscrow(input: DepositEscrowInput) {
+    if (!DepositEscrowArgsSchema.safeParse(input).success) {
+      throw new AppError(422, 'Invalid shipment id or stroop amount', ErrorCodes.CHAIN_INVALID_AMOUNT);
+    }
+    const op = this.getContract().call(
+      'deposit_escrow',
+      new Address(input.from).toScVal(),
+      nativeToScVal(BigInt(input.shipment_id), { type: 'u64' }),
+      nativeToScVal(BigInt(input.amount), { type: 'i128' })
+    );
+    const { txHash, ledger } = await this.invokePipeline(op, {
+      7: new AppError(409, 'Escrow is already locked', ErrorCodes.CHAIN_ESCROW_LOCKED),
+      8: new AppError(422, 'Insufficient token balance', ErrorCodes.CHAIN_INSUFFICIENT_FUNDS),
+    });
+    return { txHash, ledger, simulated: false };
+  }
+
+  async recordMilestone(input: RecordMilestoneInput) {
+    if (!RecordMilestoneArgsSchema.safeParse(input).success) {
+      throw new AppError(422, 'Invalid contract shipment id', ErrorCodes.CHAIN_INVALID_AMOUNT);
+    }
+    const op = this.getContract().call(
+      'record_milestone',
+      new Address(input.carrier).toScVal(),
+      nativeToScVal(BigInt(input.shipment_id), { type: 'u64' }),
+      nativeToScVal(input.checkpoint, { type: 'symbol' }),
+      nativeToScVal(Buffer.from(input.data_hash, 'hex'), { type: 'bytes' })
+    );
     const { txHash, ledger } = await this.invokePipeline(op);
     return { txHash, ledger, simulated: false };
   }
@@ -160,7 +196,8 @@ export class SorobanAdapter implements ChainAdapter {
    * Invocation pipeline: simulate -> assemble -> sign -> send -> poll
    */
   private async invokePipeline(
-    op: ReturnType<Contract['call']>
+    op: ReturnType<Contract['call']>,
+    contractErrors?: Readonly<Record<number, AppError>>
   ): Promise<{ txHash: string; ledger: number }> {
     const keypair = this.signer();
     const sourceAccount = await this.server.getAccount(keypair.publicKey()).catch(() => {
@@ -180,7 +217,8 @@ export class SorobanAdapter implements ChainAdapter {
     if (rpc.Api.isSimulationError(simRes)) {
       const contractErrorMatch = String(simRes.error).match(/Error\(Contract, #(\d+)\)/);
       if (contractErrorMatch?.[1]) {
-        throw chainErrorToAppError(parseInt(contractErrorMatch[1], 10));
+        const contractCode = parseInt(contractErrorMatch[1], 10);
+        throw contractErrors?.[contractCode] ?? chainErrorToAppError(contractCode);
       }
       throw new AppError(
         400,

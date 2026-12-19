@@ -14,6 +14,7 @@ const TokenEnum = z.enum(['XLMN', 'USDC', 'Other']);
 export const CreatePaymentBodySchema = z
   .object({
     shipmentId: z.string().min(1),
+    chainShipmentId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
     amount: z.number().positive('Amount must be positive'),
     /** Preferred field name going forward. */
     token: TokenEnum.optional(),

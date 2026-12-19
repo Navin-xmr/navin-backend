@@ -8,6 +8,8 @@ const MilestoneSchema = new Schema({
   description: { type: String },
   userId: { type: Schema.Types.ObjectId, ref: 'User' },
   walletAddress: { type: String },
+  chainTxHash: { type: String },
+  chainLedger: { type: Number },
 });
 
 MilestoneSchema.plugin(isoDatePlugin);
@@ -46,6 +48,7 @@ const ShipmentSchema = new Schema(
     milestones: { type: [MilestoneSchema], default: [] },
     offChainMetadata: { type: Schema.Types.Mixed },
     stellarTokenId: { type: String },
+    contractShipmentId: { type: Number, min: 0 },
     stellarTxHash: { type: String },
     deliveryProof: {
       url: { type: String },

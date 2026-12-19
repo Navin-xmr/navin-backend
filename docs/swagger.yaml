@@ -3735,6 +3735,10 @@ paths:
                   type: string
                   minLength: 1
                   description: MongoDB ObjectId of the related shipment.
+                chainShipmentId:
+                  type: integer
+                  minimum: 0
+                  description: Numeric Soroban shipment ID; required to fund on-chain escrow.
                 amount:
                   type: number
                   minimum: 0
@@ -7230,6 +7234,10 @@ components:
         logisticsId:
           type: string
           description: The organization ID of the logistics provider handling the shipment.
+        contractShipmentId:
+          type: integer
+          minimum: 0
+          description: Numeric Soroban shipment ID used for escrow and on-chain milestone calls.
         offChainMetadata:
           type: object
           description: Optional key-value store for unstructured off-chain data.

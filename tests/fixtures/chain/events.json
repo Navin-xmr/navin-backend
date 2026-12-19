@@ -1,5 +1,5 @@
 {
-  "spec_version": "1.0.0-draft",
+  "spec_version": "1.1.0-draft",
   "events": {
     "anchor": {
       "id": "0002200479567253504-0000000001",
@@ -40,6 +40,16 @@
         "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
         "1500000000"
       ]
+    },
+    "milestone_recorded": {
+      "id": "0002200479567253507-0000000001",
+      "contract_id": "CACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAINCW",
+      "tx_hash": "4f79bb7b435b05321651daefd374cdc681dc06faa65e374e38337b88ca046dea",
+      "ledger": 512401,
+      "ledger_closed_at": "2026-09-27T10:20:15Z",
+      "name": "milestone_recorded",
+      "topic": ["milestone_recorded"],
+      "data": [7, "InTransit", "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d", 1790504415, "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC", "IN_TRANSIT"]
     }
   }
 }

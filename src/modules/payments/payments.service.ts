@@ -11,6 +11,24 @@ import { getStellarExplorerUrl } from '../../services/stellar.service.js';
 import { emitPaymentStatusChange } from '../../infra/socket/io.js';
 import type { SettlementStatusPayload } from '../../shared/types/socketEvents.js';
 import { auditLog } from '../../shared/utils/auditLog.js';
+import { getChainAdapter } from '../../services/chain/factory.js';
+
+function amountToStroops(amount: number): string {
+  const value = amount.toString().toLowerCase();
+  const [coefficient, exponentText] = value.split('e');
+  const exponent = Number(exponentText ?? 0);
+  const [whole, fraction = ''] = coefficient.split('.');
+  const digits = BigInt(`${whole}${fraction}`);
+  const scale = fraction.length - exponent;
+  if (scale > 7) {
+    const divisor = 10n ** BigInt(scale - 7);
+    if (digits % divisor !== 0n) {
+      throw new AppError(422, 'Amount exceeds the token precision of 7 decimals', ErrorCodes.CHAIN_INVALID_AMOUNT);
+    }
+    return (digits / divisor * 10_000_000n).toString();
+  }
+  return (digits * 10n ** BigInt(7 - scale)).toString();
+}
 
 function augmentPayment(payment: IPayment): IPayment & { explorerUrl?: string } {
   return {
@@ -28,15 +46,41 @@ function augmentPayment(payment: IPayment): IPayment & { explorerUrl?: string } 
 export async function createPaymentService(input: CreatePaymentInput & { organizationId: string }) {
   // Accept both `token` and legacy `tokenType`
   const token = input.token ?? (input.tokenType as string);
+  let status = input.status || PaymentStatus.PENDING;
+  let stellarTxHash: string | undefined;
+  let stellarTxLedger: number | undefined;
+  if (input.chainShipmentId !== undefined) {
+    if (token !== 'XLMN') {
+      throw new AppError(422, 'Escrow deposits require the configured 7-decimal XLMN token', ErrorCodes.CHAIN_INVALID_AMOUNT);
+    }
+    if (!input.payerAddress) {
+      throw new AppError(422, 'payerAddress is required to fund escrow', ErrorCodes.CHAIN_UNAUTHORIZED);
+    }
+    const adapter = getChainAdapter();
+    if (!adapter.depositEscrow) {
+      throw new AppError(503, 'Chain adapter does not support escrow deposits', ErrorCodes.CHAIN_UNKNOWN);
+    }
+    const receipt = await adapter.depositEscrow({
+      from: input.payerAddress,
+      shipment_id: input.chainShipmentId,
+      amount: amountToStroops(input.amount),
+    });
+    status = PaymentStatus.ESCROWED;
+    stellarTxHash = receipt.txHash;
+    stellarTxLedger = receipt.ledger;
+  }
   const payment = await paymentsRepo.createPayment({
     shipmentId: input.shipmentId,
+    chainShipmentId: input.chainShipmentId,
     organizationId: input.organizationId,
     amount: input.amount,
     token,
     tokenType: token,
     payerAddress: input.payerAddress,
     payeeAddress: input.payeeAddress,
-    status: input.status || PaymentStatus.PENDING,
+    status,
+    stellarTxHash,
+    stellarTxLedger,
   });
 
   return augmentPayment(payment);

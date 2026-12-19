@@ -15,7 +15,13 @@
  * `releaseEscrow()`. A resolved promise means the transaction is confirmed.
  */
 import type { ErrorCode } from '../../shared/http/errors.js';
-import type { AnchorArgs, ChainEvent, ReleaseEscrowArgs } from '../../shared/types/chain.js';
+import type {
+  AnchorArgs,
+  ChainEvent,
+  DepositEscrowArgs,
+  RecordMilestoneArgs,
+  ReleaseEscrowArgs,
+} from '../../shared/types/chain.js';
 
 /** Backend error codes an adapter may reject with (via `AppError.code`). */
 export type ChainErrorCode = Extract<ErrorCode, `ERR_CHAIN_${string}`>;
@@ -42,10 +48,20 @@ export interface EscrowResult extends ChainTxReceipt {
   paymentId: ReleaseEscrowInput['payment_id'];
 }
 
+/** Exact contract inputs for deposit_escrow (amount is integer stroops). */
+export type DepositEscrowInput = DepositEscrowArgs;
+
+/** Contract inputs for record_milestone. */
+export type RecordMilestoneInput = RecordMilestoneArgs;
+
 /** Opaque resume position: the `id` of the last event processed. */
 export type ChainEventCursor = ChainEvent['id'];
 
 export interface ChainAdapter {
+  /** Submit a confirmed escrow deposit using exact integer stroops. */
+  depositEscrow?(input: DepositEscrowInput): Promise<ChainTxReceipt>;
+  /** Record a contract checkpoint for a shipment and return its confirmed receipt. */
+  recordMilestone?(input: RecordMilestoneInput): Promise<ChainTxReceipt>;
   /**
    * Anchor a payload hash for a shipment.
    * @throws {AppError} `ChainErrorCode` on rejection (e.g. ERR_CHAIN_ALREADY_ANCHORED).

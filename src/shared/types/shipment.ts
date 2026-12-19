@@ -8,6 +8,8 @@ export interface IMilestone {
   description?: string;
   userId?: string;
   walletAddress?: string;
+  chainTxHash?: string;
+  chainLedger?: number;
 }
 
 export interface IDeliveryProof {
@@ -69,6 +71,7 @@ export interface IShipment {
   milestones: IMilestone[];
   offChainMetadata?: Record<string, unknown>;
   stellarTokenId?: string;
+  contractShipmentId?: number;
   stellarTxHash?: string;
   deliveryProof?: IDeliveryProof;
   documents: IShipmentDocument[];
