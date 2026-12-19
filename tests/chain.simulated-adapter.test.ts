@@ -3,6 +3,7 @@ import { Account, Keypair, Networks, StrKey } from '@stellar/stellar-sdk';
 import type { Transaction } from '@stellar/stellar-sdk';
 
 import { SimulatedAdapter } from '../src/services/chain/simulated.adapter.js';
+import { buildIdempotencyKey } from '../src/services/chain/idempotency.js';
 import { AppError, ErrorCodes } from '../src/shared/http/errors.js';
 import { ChainEventSchema } from '../src/shared/types/chain.js';
 import type { ChainEvent } from '../src/shared/types/chain.js';
@@ -216,7 +217,24 @@ describe('SimulatedAdapter', () => {
         id: horizon.records[0]!.paging_token,
         tx_hash: horizon.records[0]!.hash,
         ledger: 1001,
-        data: [HASH_A, 1001],
+        schema_version: 2,
+        event_counter: 1,
+        idempotency_key: buildIdempotencyKey({
+          shipmentId: SHIPMENT_ID,
+          eventType: 'anchor',
+          eventCounter: 1,
+        }),
+        data: [
+          HASH_A,
+          1001,
+          2,
+          1,
+          buildIdempotencyKey({
+            shipmentId: SHIPMENT_ID,
+            eventType: 'anchor',
+            eventCounter: 1,
+          }),
+        ],
       });
       expect(StrKey.isValidContract(events[0]!.contract_id)).toBe(true);
       expect(StrKey.decodeContract(events[0]!.contract_id).equals(Buffer.alloc(32))).toBe(true);

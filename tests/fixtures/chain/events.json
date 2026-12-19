@@ -8,8 +8,20 @@
       "ledger": 512345,
       "ledger_closed_at": "2026-09-27T10:15:30Z",
       "name": "anchor",
-      "topic": ["anchor", "65f1a2b3c4d5e6f708192a3b"],
-      "data": ["ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb", 512345]
+      "topic": [
+        "anchor",
+        "65f1a2b3c4d5e6f708192a3b"
+      ],
+      "data": [
+        "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+        512345,
+        2,
+        1,
+        "dcf927dc211760f0e5339a549ab37864d2bb6dc999f2d3f637296f9ec25754c7"
+      ],
+      "schema_version": 2,
+      "event_counter": 1,
+      "idempotency_key": "dcf927dc211760f0e5339a549ab37864d2bb6dc999f2d3f637296f9ec25754c7"
     },
     "esc_init": {
       "id": "0002200479567253505-0000000001",
@@ -18,14 +30,23 @@
       "ledger": 512346,
       "ledger_closed_at": "2026-09-27T10:15:35Z",
       "name": "esc_init",
-      "topic": ["esc_init", "66a0b1c2d3e4f50617283940"],
+      "topic": [
+        "esc_init",
+        "66a0b1c2d3e4f50617283940"
+      ],
       "data": [
         "65f1a2b3c4d5e6f708192a3b",
         "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
         "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
         "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
-        "1500000000"
-      ]
+        "1500000000",
+        2,
+        2,
+        "0bf681b70dbd78c75a77dc3e038493714fa6f2dd8c4cd83d2321e85f3587ce4c"
+      ],
+      "schema_version": 2,
+      "event_counter": 2,
+      "idempotency_key": "0bf681b70dbd78c75a77dc3e038493714fa6f2dd8c4cd83d2321e85f3587ce4c"
     },
     "esc_rel": {
       "id": "0002200479567253506-0000000001",
@@ -34,12 +55,21 @@
       "ledger": 512400,
       "ledger_closed_at": "2026-09-27T10:20:10Z",
       "name": "esc_rel",
-      "topic": ["esc_rel", "66a0b1c2d3e4f50617283940"],
+      "topic": [
+        "esc_rel",
+        "66a0b1c2d3e4f50617283940"
+      ],
       "data": [
         "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
         "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
-        "1500000000"
-      ]
+        "1500000000",
+        2,
+        3,
+        "abc9626e8a39693c201e846dd24d6d2c2595496d762ce17e03329c1ba1a6da57"
+      ],
+      "schema_version": 2,
+      "event_counter": 3,
+      "idempotency_key": "abc9626e8a39693c201e846dd24d6d2c2595496d762ce17e03329c1ba1a6da57"
     },
     "delivery_success": {
       "id": "0002200479567253507-0000000001",
@@ -48,14 +78,22 @@
       "ledger": 512500,
       "ledger_closed_at": "2026-09-27T10:30:00Z",
       "name": "delivery_success",
-      "topic": ["delivery_success"],
+      "topic": [
+        "delivery_success"
+      ],
       "data": [
         "42",
         "Delivered",
         "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
         "1790505000",
-        "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
-      ]
+        "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        2,
+        4,
+        "08c8da00c1a65d2c16bcbb3bfe2908530c78e40d79528a1b4c7ee6c719d93e32"
+      ],
+      "schema_version": 2,
+      "event_counter": 4,
+      "idempotency_key": "08c8da00c1a65d2c16bcbb3bfe2908530c78e40d79528a1b4c7ee6c719d93e32"
     },
     "delivery_confirmed": {
       "id": "0002200479567253507-0000000002",
@@ -64,14 +102,22 @@
       "ledger": 512500,
       "ledger_closed_at": "2026-09-27T10:30:00Z",
       "name": "delivery_confirmed",
-      "topic": ["delivery_confirmed"],
+      "topic": [
+        "delivery_confirmed"
+      ],
       "data": [
         "42",
         "Delivered",
         "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
         "1790505000",
-        "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA"
-      ]
+        "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        2,
+        5,
+        "3b3369ef678dacff41d3963524512c3cc4b317c16e8109e5b56ca122a278026c"
+      ],
+      "schema_version": 2,
+      "event_counter": 5,
+      "idempotency_key": "3b3369ef678dacff41d3963524512c3cc4b317c16e8109e5b56ca122a278026c"
     },
     "dispute_raised": {
       "id": "0002200479567253600-0000000001",
@@ -80,12 +126,20 @@
       "ledger": 512500,
       "ledger_closed_at": "2026-09-27T11:00:00Z",
       "name": "dispute_raised",
-      "topic": ["dispute_raised"],
+      "topic": [
+        "dispute_raised"
+      ],
       "data": [
         "65f1a2b3c4d5e6f708192a3b",
         "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
-        "c3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c00d"
-      ]
+        "c3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c00d",
+        2,
+        6,
+        "464118a57ed377da3d470eafdabe8eabf3a48b4e00c35372497d89c30a819f1b"
+      ],
+      "schema_version": 2,
+      "event_counter": 6,
+      "idempotency_key": "464118a57ed377da3d470eafdabe8eabf3a48b4e00c35372497d89c30a819f1b"
     },
     "escrow_frozen": {
       "id": "0002200479567253600-0000000002",
@@ -94,13 +148,21 @@
       "ledger": 512500,
       "ledger_closed_at": "2026-09-27T11:00:00Z",
       "name": "escrow_frozen",
-      "topic": ["escrow_frozen"],
+      "topic": [
+        "escrow_frozen"
+      ],
       "data": [
         "65f1a2b3c4d5e6f708192a3b",
         "DisputeRaised",
         "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
-        "1790000000"
-      ]
+        "1790000000",
+        2,
+        7,
+        "0f9e51c46c0ef4f20c069f9d92001f2807f1fff77af9837f4dd9e41adcf263f6"
+      ],
+      "schema_version": 2,
+      "event_counter": 7,
+      "idempotency_key": "0f9e51c46c0ef4f20c069f9d92001f2807f1fff77af9837f4dd9e41adcf263f6"
     },
     "dispute_resolved": {
       "id": "0002200479567253700-0000000001",
@@ -109,13 +171,21 @@
       "ledger": 512530,
       "ledger_closed_at": "2026-09-27T11:30:00Z",
       "name": "dispute_resolved",
-      "topic": ["dispute_resolved"],
+      "topic": [
+        "dispute_resolved"
+      ],
       "data": [
         "65f1a2b3c4d5e6f708192a3b",
         "RefundToCompany",
         "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
-        "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
-      ]
+        "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        2,
+        8,
+        "caaf8c11a4854f140a6380112ff9ae9f2034872829af23f5a9321b8cd11df874"
+      ],
+      "schema_version": 2,
+      "event_counter": 8,
+      "idempotency_key": "caaf8c11a4854f140a6380112ff9ae9f2034872829af23f5a9321b8cd11df874"
     },
     "escrow_refunded": {
       "id": "0002200479567253507-0000000001",
@@ -124,8 +194,20 @@
       "ledger": 512401,
       "ledger_closed_at": "2026-09-27T10:21:10Z",
       "name": "escrow_refunded",
-      "topic": ["escrow_refunded", "65f1a2b3c4d5e6f708192a3b"],
-      "data": ["1500000000", "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"]
+      "topic": [
+        "escrow_refunded",
+        "65f1a2b3c4d5e6f708192a3b"
+      ],
+      "data": [
+        "1500000000",
+        "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        2,
+        9,
+        "2c7333ee3906b0c5eb23aac315f395f07dedc6179848de2748e6ec6013ca1133"
+      ],
+      "schema_version": 2,
+      "event_counter": 9,
+      "idempotency_key": "2c7333ee3906b0c5eb23aac315f395f07dedc6179848de2748e6ec6013ca1133"
     },
     "shipment_created": {
       "id": "0002200479567253508-0000000001",
@@ -134,12 +216,21 @@
       "ledger": 512402,
       "ledger_closed_at": "2026-09-27T10:22:10Z",
       "name": "shipment_created",
-      "topic": ["shipment_created", "65f1a2b3c4d5e6f708192a3b"],
+      "topic": [
+        "shipment_created",
+        "65f1a2b3c4d5e6f708192a3b"
+      ],
       "data": [
         "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
         "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
-        "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
-      ]
+        "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+        2,
+        10,
+        "08adaeef5cf16f68fdd59c24168b56347606fe161daefd7a56deff3427b9a88b"
+      ],
+      "schema_version": 2,
+      "event_counter": 10,
+      "idempotency_key": "08adaeef5cf16f68fdd59c24168b56347606fe161daefd7a56deff3427b9a88b"
     },
     "status_updated": {
       "id": "0002200479567253509-0000000001",
@@ -148,12 +239,21 @@
       "ledger": 512403,
       "ledger_closed_at": "2026-09-27T10:23:10Z",
       "name": "status_updated",
-      "topic": ["status_updated", "42"],
+      "topic": [
+        "status_updated",
+        "42"
+      ],
       "data": [
         "Created",
         "InTransit",
-        "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
-      ]
+        "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+        2,
+        11,
+        "aa816bce55150e022f637ea214c1dd1a63d19f181250016eed5a6af0e271bf0f"
+      ],
+      "schema_version": 2,
+      "event_counter": 11,
+      "idempotency_key": "aa816bce55150e022f637ea214c1dd1a63d19f181250016eed5a6af0e271bf0f"
     }
   }
 }

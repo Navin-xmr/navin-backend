@@ -203,7 +203,9 @@ describe('Bulk Status Update API', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ shipmentIds: [], status: 'IN_TRANSIT' });
     expect(res.status).toBe(400);
-    expect(res.body.message).toContain('shipmentIds');
+    expect(res.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'shipmentIds' })])
+    );
   });
 
   it('should return 400 when shipmentIds exceeds 50 items', async () => {

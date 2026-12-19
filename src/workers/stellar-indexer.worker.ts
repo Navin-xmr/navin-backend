@@ -2,6 +2,7 @@ import '../loadEnv.js';
 import { pathToFileURL } from 'node:url';
 import { Worker, Queue, type Job } from 'bullmq';
 import mongoose, { Schema } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import { connectMongo } from '../infra/mongo/connection.js';
 import { config } from '../config/index.js';
 import { getBullMQConnection } from '../infra/redis/connection.js';
@@ -49,6 +50,8 @@ const IndexerStateSchema = new Schema(
     cursor: { type: String, required: true },
     /** #1044 — ledger close time of the event `cursor` points at; drives cursor-age metrics. */
     cursorEventAt: { type: Date },
+    /** Secondary ledger bound for the primary event-id cursor. */
+    cursorLedger: { type: Number },
   },
   { timestamps: true }
 );
@@ -57,40 +60,111 @@ export interface IndexerStateDocument {
   key: string;
   cursor: string;
   cursorEventAt?: Date;
+  cursorLedger?: number;
+}
+
+/** Builds the network/contract-scoped key used by the durable cursor state. */
+export function buildIndexerCursorKey(network: 'testnet' | 'public', contractId: string): string {
+  return `stellar_indexer:${network}:${contractId}`;
 }
 
 export const IndexerStateModel =
   mongoose.models.IndexerState ||
   mongoose.model<IndexerStateDocument>('IndexerState', IndexerStateSchema);
 
+/** Returns the primary event-id cursor for a scoped indexer state key. */
 export async function getStoredCursor(key = 'stellar_indexer'): Promise<string | undefined> {
   if (mongoose.connection.readyState !== 1) {
     return undefined;
   }
-  try {
-    const doc = await IndexerStateModel.findOne({ key }).lean<{ key: string; cursor: string }>();
-    return doc?.cursor;
-  } catch {
-    return undefined;
-  }
+  const doc = await IndexerStateModel.findOne({ key }).lean<{ key: string; cursor: string }>();
+  return doc?.cursor;
 }
 
+/** Returns the primary event-id cursor and its secondary ledger bound. */
+export async function getStoredCursorState(
+  key = 'stellar_indexer'
+): Promise<{ cursor: string; ledger?: number } | undefined> {
+  if (mongoose.connection.readyState !== 1) return undefined;
+  const doc = await IndexerStateModel.findOne({ key }).lean<{
+    cursor: string;
+    cursorLedger?: number;
+  }>();
+  return doc ? { cursor: doc.cursor, ledger: doc.cursorLedger } : undefined;
+}
+
+/** Persists a primary event-id cursor plus optional timestamp and ledger bound. */
 export async function saveStoredCursor(
   cursor: string,
   key = 'stellar_indexer',
-  eventAt?: Date
+  eventAt?: Date,
+  ledger?: number
 ): Promise<void> {
   if (mongoose.connection.readyState !== 1) {
     return;
   }
+  await IndexerStateModel.updateOne(
+    { key },
+    {
+      $set: {
+        cursor,
+        ...(eventAt && { cursorEventAt: eventAt }),
+        ...(ledger !== undefined && { cursorLedger: ledger }),
+      },
+    },
+    { upsert: true }
+  );
+}
+
+/**
+ * Persist a standard event row and its cursor in one MongoDB transaction when
+ * the configured Mongo deployment supports transactions. Standalone deployments
+ * fall back to the existing row-upsert then cursor-write sequence.
+ */
+async function persistEventAndCursor(
+  eventWrite: (session?: ClientSession) => Promise<unknown>,
+  cursor: string,
+  cursorKey: string,
+  eventAt: Date,
+  ledger: number
+): Promise<unknown> {
+  if (mongoose.connection.readyState !== 1) {
+    const eventResult = await eventWrite();
+    await saveStoredCursor(cursor, cursorKey, eventAt, ledger);
+    return eventResult;
+  }
+
+  const mongoOptions = mongoose.connection.getClient().options as { replicaSet?: string };
+  if (!mongoOptions.replicaSet) {
+    const eventResult = await eventWrite();
+    await saveStoredCursor(cursor, cursorKey, eventAt, ledger);
+    return eventResult;
+  }
+
+  const session = await mongoose.startSession();
   try {
-    await IndexerStateModel.updateOne(
-      { key },
-      { $set: { cursor, ...(eventAt && { cursorEventAt: eventAt }) } },
-      { upsert: true }
+    let eventResult: unknown;
+    await session.withTransaction(async () => {
+      eventResult = await eventWrite(session);
+      await IndexerStateModel.updateOne(
+        { key: cursorKey },
+        { $set: { cursor, cursorEventAt: eventAt, cursorLedger: ledger } },
+        { upsert: true, session }
+      );
+    });
+    return eventResult;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.includes('Transaction numbers are only allowed')) throw error;
+    logger.warn(
+      { cursorKey, error: message },
+      'MongoDB transactions unavailable; persisted event and cursor separately'
     );
-  } catch {
-    // Graceful fallback for un-connected DB in isolated unit tests
+    const eventResult = await eventWrite();
+    await saveStoredCursor(cursor, cursorKey, eventAt, ledger);
+    return eventResult;
+  } finally {
+    await session.endSession();
   }
 }
 
@@ -172,6 +246,11 @@ export interface IndexOptions {
   dryRun?: boolean;
   /** #1063 — advance the live indexer cursor. Replays set this to false. Default true. */
   persistCursor?: boolean;
+  /** Cursor scope. Defaults to the configured network and escrow contract. */
+  cursorScope?: {
+    network: 'testnet' | 'public';
+    contractId: string;
+  };
 }
 
 export interface IndexerSummary {
@@ -528,14 +607,26 @@ export async function indexStellarTransactions(
   options: IndexOptions = {}
 ): Promise<IndexerSummary> {
   const { dryRun = false, persistCursor = true } = options;
-  let cursor = initialCursor ?? (await getStoredCursor());
+  const cursorScope = options.cursorScope ?? {
+    network: config.stellarNetwork,
+    contractId: config.escrowContractId ?? 'unknown',
+  };
+  const cursorKey = buildIndexerCursorKey(cursorScope.network, cursorScope.contractId);
+  const storedCursor = initialCursor
+    ? { cursor: initialCursor }
+    : await getStoredCursorState(cursorKey);
+  let cursor = storedCursor?.cursor;
   let processed = 0;
   let upserted = 0;
   let existing = 0;
 
+  const streamCursor =
+    cursor && storedCursor?.ledger !== undefined
+      ? { id: cursor, ledger: storedCursor.ledger }
+      : cursor;
   const stream = adapter.streamEventsWithFailures
-    ? adapter.streamEventsWithFailures(cursor)
-    : adapter.streamEvents(cursor);
+    ? adapter.streamEventsWithFailures(streamCursor)
+    : adapter.streamEvents(streamCursor);
 
   for await (const event of stream) {
     processed += 1;
@@ -543,7 +634,7 @@ export async function indexStellarTransactions(
       await persistMalformedEvent(event);
       if (event.cursor) {
         cursor = event.cursor;
-        if (persistCursor) await saveStoredCursor(cursor);
+        if (persistCursor) await saveStoredCursor(cursor, cursorKey);
       }
       continue;
     }
@@ -562,7 +653,8 @@ export async function indexStellarTransactions(
         continue;
       }
       if ((await recordDeliveryEvent(event)) !== 'duplicate') upserted += 1;
-      if (cursor && persistCursor) await saveStoredCursor(cursor);
+      if (cursor && persistCursor)
+        await saveStoredCursor(cursor, cursorKey, undefined, event.ledger);
       continue;
     }
 
@@ -581,6 +673,9 @@ export async function indexStellarTransactions(
       eventId: event.id,
       eventName: event.name,
       ledgerClosedAt: event.ledger_closed_at,
+      schemaVersion: event.schema_version,
+      eventCounter: event.event_counter,
+      idempotencyKey: event.idempotency_key,
       indexedAt: new Date().toISOString(),
     };
 
@@ -681,7 +776,7 @@ export async function indexStellarTransactions(
         // Standalone freeze (suspension, pause, circuit breaker): no dispute
         // row exists for this transaction, so create one.
         const res = await LedgerBlock.updateOne(
-          { transactionHash: event.tx_hash },
+          { idempotencyKey: event.idempotency_key },
           {
             $setOnInsert: {
               shipmentId: event.data[0],
@@ -706,7 +801,7 @@ export async function indexStellarTransactions(
       }
 
       if (cursor && persistCursor) {
-        await saveStoredCursor(cursor, undefined, new Date(event.ledger_closed_at));
+        await saveStoredCursor(cursor, cursorKey, new Date(event.ledger_closed_at), event.ledger);
         recordIndexerCursorEvent(event.ledger_closed_at);
       }
       continue;
@@ -721,30 +816,46 @@ export async function indexStellarTransactions(
       continue;
     }
 
-    const res = await LedgerBlock.updateOne(
-      { transactionHash: event.tx_hash },
-      {
-        // Insert-only fields. MongoDB rejects a path that appears in both $setOnInsert
-        // and $set ("would create a conflict"), so anything re-indexing should refresh
-        // (milestoneEvent, dataHash, metadata) lives in $set only.
-        $setOnInsert: {
-          shipmentId,
-          transactionHash: event.tx_hash,
-          actor: 'stellar-indexer',
+    const eventWrite = (session?: ClientSession): Promise<unknown> =>
+      LedgerBlock.updateOne(
+        { idempotencyKey: event.idempotency_key },
+        {
+          // Insert-only fields. MongoDB rejects a path that appears in both $setOnInsert
+          // and $set ("would create a conflict"), so anything re-indexing should refresh
+          // (milestoneEvent, dataHash, metadata) lives in $set only.
+          $setOnInsert: {
+            shipmentId,
+            transactionHash: event.tx_hash,
+            actor: 'stellar-indexer',
+          },
+          // milestoneEvent is in $set only: Mongo rejects the same path in both operators.
+          // dataHash lives in $set (not $setOnInsert) so re-indexing backfills rows
+          // written before it was promoted; Mongo rejects a path in both operators.
+          $set: {
+            milestoneEvent,
+            metadata,
+            confirmations,
+            verified,
+            schemaVersion: event.schema_version,
+            eventCounter: event.event_counter,
+            idempotencyKey: event.idempotency_key,
+            network: cursorScope.network,
+            contractId: event.contract_id,
+            ...(dataHash !== undefined && { dataHash }),
+          },
         },
-        // milestoneEvent is in $set only: Mongo rejects the same path in both operators.
-        // dataHash lives in $set (not $setOnInsert) so re-indexing backfills rows
-        // written before it was promoted; Mongo rejects a path in both operators.
-        $set: {
-          milestoneEvent,
-          metadata,
-          confirmations,
-          verified,
-          ...(dataHash !== undefined && { dataHash }),
-        },
-      },
-      { upsert: true }
-    );
+        { upsert: true, ...(session && { session }) }
+      );
+
+    const res = persistCursor
+      ? await persistEventAndCursor(
+          eventWrite,
+          cursor,
+          cursorKey,
+          new Date(event.ledger_closed_at),
+          event.ledger
+        )
+      : await eventWrite();
 
     if ((res as { upsertedCount?: number } | undefined)?.upsertedCount) {
       upserted += 1;
@@ -778,7 +889,6 @@ export async function indexStellarTransactions(
     });
 
     if (cursor && persistCursor) {
-      await saveStoredCursor(cursor, undefined, new Date(event.ledger_closed_at));
       recordIndexerCursorEvent(event.ledger_closed_at);
     }
   }
@@ -834,7 +944,9 @@ export async function replayIndexerDeadLetters(
 
 async function processIndexerJob(_job: Job): Promise<IndexerSummary> {
   const adapter = getChainAdapter();
-  await seedCursorAgeMetric();
+  await seedCursorAgeMetric(
+    buildIndexerCursorKey(config.stellarNetwork, config.escrowContractId ?? 'unknown')
+  );
   const summary = await indexStellarTransactions(adapter);
   recordIndexerPoll();
   logger.info(summary, 'Stellar indexer event stream cycle complete');

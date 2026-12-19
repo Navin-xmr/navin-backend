@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Stellar quickstart Compose harness and nightly workflow for adapter contract deployment
   smoke tests from navin-contracts WASM (#1013).
 - Soroban `getEvents` topic and contract filtering for the event-stream indexer (#1014).
+- Contract golden-vector conformance suite with committed provenance, canonical ScVal XDR
+  encoding and delivery-event decoding assertions, plus a dedicated CI job (#1018).
+- V2 contract event envelope support with `schema_version`, `event_counter`, and
+  `idempotency_key`, including explicit legacy-v1 rejection and key-based dedupe (#1020).
 - Soroban simulation fee/CPU/ledger-byte ceilings with a typed retryable error and observable over-budget metric (#1074).
 - Frontend chain verification v2 guide and deterministic fixture covering canonical payload hashing and idempotency keys (#1071, #1079).
 - Soroban submission operations runbook and per-network resource policy configuration (#1074).
@@ -141,6 +145,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dropped the stale `eventType` index from the `LedgerBlock` schema; the canonical `milestoneEvent` field is indexed instead.
 
 ### Fixed
+
+- Indexer cursor persistence is scoped by network and contract, stores the secondary ledger
+  bound, and resumes atomically with standard event rows where MongoDB transactions are available (#1019).
+- Soroban submission rejects assembled transactions over `SOROBAN_MAX_TRANSACTION_BYTES`
+  before signing or send, while preserving secret-safe typed errors (#1021).
 
 - Aligned request validation errors with `ERR_VALIDATION_FAILED` and returned field details inside `error`.
 - Added role restrictions and authenticated-organization scoping to payment and settlement reads and mutations.

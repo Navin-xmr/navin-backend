@@ -231,6 +231,7 @@ Mapped from Soroban contract errors by `chainErrorToAppError()` in `src/shared/t
 - `ERR_CHAIN_UNKNOWN` (502) — Contract error code not in the spec (spec drift)
 - `ERR_CHAIN_INVALID_EVENT` (502) — Indexed contract event failed spec validation
 - `ERR_CHAIN_FEE_BUDGET_EXCEEDED` (503) — Soroban simulation exceeded the configured fee or resource ceilings; retry only after reviewing congestion/resource usage
+- `ERR_CHAIN_TRANSACTION_TOO_LARGE` (413) — assembled transaction exceeded `SOROBAN_MAX_TRANSACTION_BYTES`; no signing or submission occurred
 - `ERR_CHAIN_SUBMISSION_TIMEOUT` (504, or 503 when the RPC asks to retry later) — A sent transaction was not confirmed within the polling window. Retried automatically (see Submission reliability); if all attempts time out this is what the caller receives. `details.txHash` is the unconfirmed transaction when one was sent.
 - `ERR_CHAIN_INVALID_IDEMPOTENCY_KEY` (422) — `ChainSubmitOptions` had an empty `shipment_id` / `event_type` or an `event_counter` that is not a non-negative integer.
 

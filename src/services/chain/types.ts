@@ -142,7 +142,14 @@ export interface RefundResult extends ChainTxReceipt {
 }
 
 /** Opaque resume position: the `id` of the last event processed. */
-export type ChainEventCursor = ChainEvent['id'];
+export type ChainEventCursor =
+  | ChainEvent['id']
+  | {
+      /** Primary RPC event id cursor. */
+      id: ChainEvent['id'];
+      /** Secondary ledger bound: ignore events below this ledger. */
+      ledger: number;
+    };
 
 /** ─── Read-only chain state (simulation only, short-TTL cacheable) ─── */
 

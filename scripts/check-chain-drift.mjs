@@ -40,6 +40,7 @@ export function checkChainDrift(root = process.cwd()) {
     const fixtureDir = 'tests/fixtures/chain';
     for (const file of readdirSync(path.join(root, fixtureDir)).filter(f => f.endsWith('.json'))) {
       const fixture = JSON.parse(read(`${fixtureDir}/${file}`));
+      if (file === 'provenance.json' || fixture.legacy === true) continue;
       if (fixture.spec_version !== specVersion) {
         errors.push(
           `${fixtureDir}/${file} spec_version ${fixture.spec_version} != CHAIN_SPEC_VERSION ${specVersion}`

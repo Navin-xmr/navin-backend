@@ -13,6 +13,8 @@ export enum DeliveryClassification {
 export interface IDeliveryEventRecord {
   /** RPC event id — the idempotency identity. */
   eventId: string;
+  /** Contract-generated v2 dedupe key. */
+  idempotencyKey?: string;
   txHash: string;
   ledger: number;
   /** `delivery_time` from the event payload (chain clock), never the server clock. */
@@ -44,6 +46,7 @@ export interface IShipmentDelivery {
 const EventRecordSchema = new Schema(
   {
     eventId: { type: String, required: true },
+    idempotencyKey: { type: String },
     txHash: { type: String, required: true },
     ledger: { type: Number, required: true },
     deliveredAt: { type: Date, required: true },

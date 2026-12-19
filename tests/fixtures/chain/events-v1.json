@@ -1,0 +1,19 @@
+{
+  "legacy": true,
+  "spec_version": "1.0.0",
+  "events": {
+    "anchor": {
+      "id": "0002200479567253504-0000000001",
+      "contract_id": "CACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAINCW",
+      "tx_hash": "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6",
+      "ledger": 512345,
+      "ledger_closed_at": "2026-09-27T10:15:30Z",
+      "name": "anchor",
+      "topic": ["anchor", "65f1a2b3c4d5e6f708192a3b"],
+      "data": [
+        "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+        512345
+      ]
+    }
+  }
+}

@@ -87,6 +87,7 @@ export const config = {
     },
     maxCpuInstructions: env.SOROBAN_MAX_CPU_INSTRUCTIONS,
     maxLedgerBytes: env.SOROBAN_MAX_LEDGER_BYTES,
+    maxTransactionBytes: env.SOROBAN_MAX_TRANSACTION_BYTES,
   },
   chainWebhookEncryptionKey: env.CHAIN_WEBHOOK_ENCRYPTION_KEY,
   chainPreflight: {

@@ -71,6 +71,25 @@ jobs:
       - name: Build
         run: npm run build
 
+  chain-conformance:
+    name: Chain golden-vector conformance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci
+
+      - name: Run contract fixture conformance suite
+        run: npm test -- tests/chain.golden-conformance.test.ts --runInBand
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

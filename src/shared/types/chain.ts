@@ -414,7 +414,15 @@ const eventEnvelope = {
   tx_hash: TxHashSchema,
   ledger: U32Schema,
   ledger_closed_at: z.string().datetime(),
+  schema_version: z.literal(2),
+  event_counter: U32Schema,
+  idempotency_key: Bytes32HexSchema,
 };
+
+/** Strict v2 tuple suffix: schema version, event counter, idempotency key. */
+function eventDataTuple<T extends readonly [z.ZodTypeAny, ...z.ZodTypeAny[]]>(fields: T) {
+  return z.tuple([...fields, z.literal(2), U32Schema, Bytes32HexSchema]);
+}
 
 /** topic `["anchor", shipment_id]` · data `(data_hash, ledger)` */
 export const AnchorEventSchema = z
@@ -422,7 +430,7 @@ export const AnchorEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.ANCHOR),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.ANCHOR), SymbolSchema]),
-    data: z.tuple([Bytes32HexSchema, U32Schema]),
+    data: eventDataTuple([Bytes32HexSchema, U32Schema]),
   })
   .strict();
 
@@ -432,7 +440,7 @@ export const EscrowInitEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.ESCROW_INIT),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.ESCROW_INIT), SymbolSchema]),
-    data: z.tuple([
+    data: eventDataTuple([
       SymbolSchema,
       AddressSchema,
       AddressSchema,
@@ -448,7 +456,7 @@ export const EscrowReleaseEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.ESCROW_RELEASE),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.ESCROW_RELEASE), SymbolSchema]),
-    data: z.tuple([Bytes32HexSchema, AddressSchema, PositiveI128Schema]),
+    data: eventDataTuple([Bytes32HexSchema, AddressSchema, PositiveI128Schema]),
   })
   .strict();
 
@@ -458,7 +466,7 @@ export const StatusUpdatedEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.STATUS_UPDATED),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.STATUS_UPDATED), U64StringSchema]),
-    data: z.tuple([ShipmentStatusSchema, ShipmentStatusSchema, Bytes32HexSchema]),
+    data: eventDataTuple([ShipmentStatusSchema, ShipmentStatusSchema, Bytes32HexSchema]),
   })
   .strict();
 
@@ -481,7 +489,7 @@ const EventU64Schema = z
  * NOTE: the contract's docs/events.md still describes an older
  * `(carrier, shipment_id, delivery_time)` layout; the emitter code is authoritative.
  */
-const deliveryEventData = z.tuple([
+const deliveryEventData = eventDataTuple([
   EventU64Schema,
   z.literal('Delivered'),
   Bytes32HexSchema,
@@ -557,7 +565,7 @@ export const DisputeRaisedEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.DISPUTE_RAISED),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.DISPUTE_RAISED)]),
-    data: z.tuple([ShipmentEventIdSchema, AddressSchema, Bytes32HexSchema]),
+    data: eventDataTuple([ShipmentEventIdSchema, AddressSchema, Bytes32HexSchema]),
   })
   .strict();
 
@@ -574,7 +582,7 @@ export const DisputeResolvedEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.DISPUTE_RESOLVED),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.DISPUTE_RESOLVED)]),
-    data: z.tuple([
+    data: eventDataTuple([
       ShipmentEventIdSchema,
       DisputeResolutionSchema,
       Bytes32HexSchema,
@@ -596,7 +604,7 @@ export const EscrowFrozenEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.ESCROW_FROZEN),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.ESCROW_FROZEN)]),
-    data: z.tuple([
+    data: eventDataTuple([
       ShipmentEventIdSchema,
       EscrowFreezeReasonSchema,
       AddressSchema,
@@ -611,7 +619,7 @@ export const EscrowRefundEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.ESCROW_REFUND),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.ESCROW_REFUND), SymbolSchema]),
-    data: z.tuple([PositiveI128Schema, AddressSchema]),
+    data: eventDataTuple([PositiveI128Schema, AddressSchema]),
   })
   .strict();
 
@@ -621,7 +629,7 @@ export const ShipmentCreatedEventSchema = z
     ...eventEnvelope,
     name: z.literal(CHAIN_EVENT_NAMES.SHIPMENT_CREATED),
     topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.SHIPMENT_CREATED), SymbolSchema]),
-    data: z.tuple([AddressSchema, AddressSchema, Bytes32HexSchema]),
+    data: eventDataTuple([AddressSchema, AddressSchema, Bytes32HexSchema]),
   })
   .strict();
 
@@ -1077,7 +1085,8 @@ export function updateStatusErrorToAppError(contractCode: number): AppError {
  * Throws AppError(502, ERR_CHAIN_INVALID_EVENT) on any spec mismatch.
  */
 export function parseChainEvent(raw: unknown): ChainEvent {
-  const result = ChainEventSchema.safeParse(raw);
+  const candidate = normalizeChainEvent(raw);
+  const result = ChainEventSchema.safeParse(candidate);
   if (!result.success) {
     throw new AppError(
       502,
@@ -1087,4 +1096,52 @@ export function parseChainEvent(raw: unknown): ChainEvent {
     );
   }
   return result.data;
+}
+
+/**
+ * Normalize contract tuple data into the backend's first-class v2 envelope.
+ * The trailing trio remains in `data` for strict ABI comparison.
+ */
+function normalizeChainEvent(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+
+  const record = raw as Record<string, unknown>;
+  const data = Array.isArray(record.data) ? record.data : undefined;
+  const tupleSchemaVersion = data?.[data.length - 3];
+  const tupleEventCounter = data?.[data.length - 2];
+  const tupleIdempotencyKey = data?.[data.length - 1];
+  const schemaVersion = record.schema_version ?? tupleSchemaVersion;
+  const eventCounter = record.event_counter ?? tupleEventCounter;
+  const idempotencyKey = record.idempotency_key ?? tupleIdempotencyKey;
+
+  if (schemaVersion !== 2) {
+    const legacy = typeof schemaVersion !== 'number';
+    throw new AppError(
+      502,
+      legacy
+        ? 'Legacy v1 event payload rejected; expected schema_version 2'
+        : `Unsupported event schema_version ${String(schemaVersion)}; expected 2`,
+      ErrorCodes.CHAIN_INVALID_EVENT,
+      { schemaVersion }
+    );
+  }
+
+  if (
+    (record.schema_version !== undefined && record.schema_version !== tupleSchemaVersion) ||
+    (record.event_counter !== undefined && record.event_counter !== tupleEventCounter) ||
+    (record.idempotency_key !== undefined && record.idempotency_key !== tupleIdempotencyKey)
+  ) {
+    throw new AppError(
+      502,
+      'Event envelope fields do not match the trailing contract tuple',
+      ErrorCodes.CHAIN_INVALID_EVENT
+    );
+  }
+
+  return {
+    ...record,
+    schema_version: schemaVersion,
+    event_counter: eventCounter,
+    idempotency_key: idempotencyKey,
+  };
 }

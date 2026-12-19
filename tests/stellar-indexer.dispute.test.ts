@@ -43,6 +43,7 @@ await jest.unstable_mockModule('../src/modules/webhooks/chainWebhook.service.js'
 const { indexStellarTransactions } = await import('../src/workers/stellar-indexer.worker.js');
 
 const CONTRACT_ID = 'CACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAINCW';
+const IDEMPOTENCY_KEY = 'c'.repeat(64);
 const SHIPMENT_ID = new Types.ObjectId().toString();
 const CALLER = 'GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H';
 
@@ -101,7 +102,10 @@ function disputeResolvedEvent(
     ledger_closed_at: '2026-09-27T12:00:00.000Z',
     name: CHAIN_EVENT_NAMES.DISPUTE_RESOLVED,
     topic: [CHAIN_EVENT_NAMES.DISPUTE_RESOLVED],
-    data: [SHIPMENT_ID, resolution, 'bb'.repeat(32), CALLER],
+    schema_version: 2,
+    event_counter: 1,
+    idempotency_key: IDEMPOTENCY_KEY,
+    data: [SHIPMENT_ID, resolution, 'bb'.repeat(32), CALLER, 2, 1, IDEMPOTENCY_KEY],
   };
 }
 
@@ -142,7 +146,7 @@ describe('stellar indexer — dispute_resolved mirrors outcome from chain (#1036
     await indexStellarTransactions(makeAdapter([disputeResolvedEvent('ReleaseToCarrier')]));
 
     expect(ledgerUpdateOneMock).toHaveBeenCalledWith(
-      { transactionHash: 'aa'.repeat(32) },
+      { idempotencyKey: IDEMPOTENCY_KEY },
       expect.objectContaining({
         $set: expect.objectContaining({ milestoneEvent: 'RESOLVED' }),
       }),
