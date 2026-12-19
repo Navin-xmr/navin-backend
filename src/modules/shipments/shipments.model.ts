@@ -146,6 +146,16 @@ ShipmentSchema.index({ trackingNumber: 'text', origin: 'text', destination: 'tex
 // #1043 — resolves indexed delivery events to a shipment. Sparse: most shipments have no on-chain id.
 ShipmentSchema.index({ chainShipmentId: 1 }, { unique: true, sparse: true });
 
+// #1157 — supports chainOutbox worker polling for pending/processing rows without collection scans.
+ShipmentSchema.index(
+  { 'chainOutbox.status': 1, 'chainOutbox.availableAt': 1 },
+  {
+    partialFilterExpression: {
+      'chainOutbox.status': { $in: ['pending_chain', 'processing'] },
+    },
+  }
+);
+
 // Soft delete middleware
 ShipmentSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
   this.where({ deletedAt: null });
