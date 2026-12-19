@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { UserModel } from './users.model.js';
 import type { IUser } from '../../shared/types/user.js';
 import { offsetSkip, paginateCursor } from '../../shared/utils/pagination.js';
+import { escapeRegex } from '../../shared/utils/regex.js';
 
 export interface UsersPage {
   data: IUser[];
@@ -48,9 +49,9 @@ export async function findUsersByOrganizationId(
     organizationId: new Types.ObjectId(organizationId),
   };
 
-  // Optional search: case-insensitive match on name or email
+  // Optional search: case-insensitive literal match on name or email
   if (filters?.search) {
-    const searchRegex = new RegExp(filters.search, 'i');
+    const searchRegex = new RegExp(escapeRegex(filters.search), 'i');
     baseQuery.$or = [{ name: searchRegex }, { email: searchRegex }];
   }
 

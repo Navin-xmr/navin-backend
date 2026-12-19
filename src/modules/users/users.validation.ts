@@ -72,7 +72,7 @@ export const ListUsersQuerySchema = z
     limit: z.coerce.number().int().min(1).max(100).default(20),
     cursor: z.string().trim().optional(),
     page: z.coerce.number().int().min(1).optional(),
-    search: z.string().trim().optional(),
+    search: z.string().trim().max(100).optional(),
     role: z.nativeEnum(UserRole).optional(),
   })
   .strict()
