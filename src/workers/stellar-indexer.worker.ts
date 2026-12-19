@@ -307,32 +307,161 @@ async function applyDisputeResolution(shipmentId: string, outcome: string): Prom
   );
 }
 
-async function updatePendingConfirmations(adapter: ChainAdapter): Promise<void> {
-  const pendingPayments = await PaymentModel.find({
-    status: PaymentStatus.RELEASED,
-    stellarTxLedger: { $exists: true },
-    $or: [
-      { confirmations: { $lt: confirmationThreshold() } },
-      { confirmations: { $exists: false } },
-    ],
-  }).lean<ConfirmablePayment[]>();
+export const DEFAULT_PENDING_CONFIRMATION_BATCH_SIZE = 100;
+export const DEFAULT_PENDING_CONFIRMATION_CONCURRENCY = 8;
 
-  for (const payment of pendingPayments) {
-    await recordPaymentConfirmation(adapter, payment.stellarTxHash, payment.stellarTxLedger);
+async function resolveConfirmationCountsByLedger(
+  adapter: ChainAdapter,
+  ledgers: number[],
+  concurrency: number
+): Promise<Map<number, number>> {
+  const uniqueLedgers = [...new Set(ledgers)];
+  const counts = new Map<number, number>();
+
+  for (let i = 0; i < uniqueLedgers.length; i += concurrency) {
+    const chunk = uniqueLedgers.slice(i, i + concurrency);
+    const settled = await Promise.allSettled(
+      chunk.map(async ledger => ({
+        ledger,
+        confirmations: await adapter.getConfirmationCount(ledger),
+      }))
+    );
+
+    for (let j = 0; j < settled.length; j += 1) {
+      const outcome = settled[j];
+      if (outcome.status === 'fulfilled') {
+        counts.set(outcome.value.ledger, outcome.value.confirmations);
+      } else {
+        logger.warn(
+          { err: outcome.reason, ledger: chunk[j] },
+          'Failed to fetch confirmation count for pending confirmation batch'
+        );
+      }
+    }
   }
 
-  const pendingTelemetry = await Telemetry.find({
-    anchorStatus: TelemetryAnchorStatus.ANCHORED,
-    stellarTxLedger: { $exists: true },
-    verified: { $ne: true },
-    $or: [
-      { 'confirmationMetadata.confirmations': { $lt: confirmationThreshold() } },
-      { 'confirmationMetadata.confirmations': { $exists: false } },
+  return counts;
+}
+
+export async function updatePendingConfirmations(
+  adapter: ChainAdapter,
+  options: { batchSize?: number; concurrency?: number } = {}
+): Promise<void> {
+  const batchSize = Math.max(1, options.batchSize ?? DEFAULT_PENDING_CONFIRMATION_BATCH_SIZE);
+  const concurrency = Math.max(1, options.concurrency ?? DEFAULT_PENDING_CONFIRMATION_CONCURRENCY);
+  const threshold = confirmationThreshold();
+
+  const [pendingPayments, pendingTelemetry] = await Promise.all([
+    PaymentModel.find({
+      status: PaymentStatus.RELEASED,
+      stellarTxLedger: { $exists: true },
+      $or: [{ confirmations: { $lt: threshold } }, { confirmations: { $exists: false } }],
+    })
+      .limit(batchSize)
+      .lean<ConfirmablePayment[]>(),
+    Telemetry.find({
+      anchorStatus: TelemetryAnchorStatus.ANCHORED,
+      stellarTxLedger: { $exists: true },
+      verified: { $ne: true },
+      $or: [
+        { 'confirmationMetadata.confirmations': { $lt: threshold } },
+        { 'confirmationMetadata.confirmations': { $exists: false } },
+      ],
+    })
+      .limit(batchSize)
+      .lean<ConfirmableTelemetry[]>(),
+  ]);
+
+  if (pendingPayments.length === 0 && pendingTelemetry.length === 0) {
+    return;
+  }
+
+  const countsByLedger = await resolveConfirmationCountsByLedger(
+    adapter,
+    [
+      ...pendingPayments.map(p => p.stellarTxLedger),
+      ...pendingTelemetry.map(t => t.stellarTxLedger),
     ],
-  }).lean<ConfirmableTelemetry[]>();
+    concurrency
+  );
+
+  const paymentBulkOps: Array<{
+    updateOne: {
+      filter: Record<string, unknown>;
+      update: { $set: { stellarTxLedger: number; confirmations: number } };
+    };
+  }> = [];
+  const confirmedPayments: ConfirmablePayment[] = [];
+
+  for (const payment of pendingPayments) {
+    const confirmations = countsByLedger.get(payment.stellarTxLedger);
+    if (confirmations === undefined) continue;
+    paymentBulkOps.push({
+      updateOne: {
+        filter: {
+          _id: payment._id,
+          status: PaymentStatus.RELEASED,
+          $or: [{ confirmations: { $lt: threshold } }, { confirmations: { $exists: false } }],
+        },
+        update: { $set: { stellarTxLedger: payment.stellarTxLedger, confirmations } },
+      },
+    });
+    if (confirmations >= threshold) {
+      confirmedPayments.push(payment);
+    }
+  }
+
+  if (paymentBulkOps.length > 0) {
+    await PaymentModel.bulkWrite(paymentBulkOps, { ordered: false });
+    for (const payment of confirmedPayments) {
+      try {
+        emitConfirmedSettlement(payment);
+      } catch {
+        // Standalone worker processes may not have Socket.IO initialized.
+      }
+    }
+  }
+
+  const indexedAt = new Date().toISOString();
+  const telemetryBulkOps: Array<{
+    updateOne: {
+      filter: { _id: unknown; anchorStatus: TelemetryAnchorStatus };
+      update: { $set: Record<string, unknown> };
+    };
+  }> = [];
 
   for (const telemetry of pendingTelemetry) {
-    await recordTelemetryConfirmation(adapter, telemetry.stellarTxHash, telemetry.stellarTxLedger);
+    const confirmations = countsByLedger.get(telemetry.stellarTxLedger);
+    if (confirmations === undefined) continue;
+    const isVerified = confirmations >= threshold;
+    const confirmationMetadata = {
+      ledger: telemetry.stellarTxLedger,
+      confirmations,
+      verified: isVerified,
+      indexedAt,
+    };
+    telemetryBulkOps.push({
+      updateOne: {
+        filter: { _id: telemetry._id, anchorStatus: TelemetryAnchorStatus.ANCHORED },
+        update: {
+          $set: isVerified
+            ? {
+                stellarTxLedger: telemetry.stellarTxLedger,
+                confirmationMetadata,
+                anchorStatus: TelemetryAnchorStatus.VERIFIED,
+                verified: true,
+              }
+            : {
+                stellarTxLedger: telemetry.stellarTxLedger,
+                confirmationMetadata,
+              },
+        },
+      },
+    });
+  }
+
+  if (telemetryBulkOps.length > 0) {
+    await Telemetry.bulkWrite(telemetryBulkOps, { ordered: false });
   }
 }
 
