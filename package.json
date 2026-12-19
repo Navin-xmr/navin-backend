@@ -29,6 +29,7 @@
     "worker:stellar-indexer": "tsx src/workers/stellar-indexer.worker.ts",
     "replay:indexer-dead-letters": "tsx src/scripts/replayIndexerDeadLetters.ts",
     "chain:replay": "tsx src/scripts/chainReplay.ts",
+    "backfill:chain-ids": "tsx src/scripts/backfillShipmentChainIds.ts",
     "migrate:up": "migrate-mongo up --file migrate-mongo.config.cjs",
     "migrate:down": "migrate-mongo down --file migrate-mongo.config.cjs",
     "migrate:status": "migrate-mongo status --file migrate-mongo.config.cjs",

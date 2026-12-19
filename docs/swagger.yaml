@@ -7841,6 +7841,27 @@ components:
         Fields marked x-implemented: false are expected by the frontend but not yet
         persisted on the Shipment model.
       properties:
+        chain:
+          type: object
+          description: >
+            On-chain identity of the shipment. Present only once the create transaction
+            is confirmed (`chainOutbox.status` = `anchored`); omitted while pending.
+          required: [shipmentId, txHash, ledger]
+          properties:
+            shipmentId:
+              type: string
+              pattern: '^(0|[1-9][0-9]*)$'
+              description: Contract `u64` shipment id as a decimal string.
+              example: '42'
+            contractId:
+              type: string
+              description: Contract the shipment is anchored on.
+            txHash:
+              type: string
+              description: Hash of the anchoring transaction.
+            ledger:
+              type: integer
+              description: Ledger sequence of the anchoring transaction.
         _id:
           type: string
           description: MongoDB ObjectId of the shipment.

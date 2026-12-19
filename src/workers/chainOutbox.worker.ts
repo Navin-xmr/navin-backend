@@ -14,6 +14,7 @@ import { generateDataHash } from '../shared/utils/crypto.js';
 import { logger } from '../shared/logger/logger.js';
 import { connectMongo, disconnectMongo } from '../infra/mongo/connection.js';
 import { config } from '../config/index.js';
+import { shipmentChainIdRepository } from '../modules/shipments/shipmentChainId.repo.js';
 
 const MAX_ATTEMPTS = 5;
 const BACKOFF_MS = 2000;
@@ -102,6 +103,23 @@ export async function processCreateShipmentOutbox(batchSize = 10): Promise<numbe
           $unset: { 'chainOutbox.processingAt': 1 },
         }
       );
+
+      // #1002: persist the on-chain id + anchoring metadata. The shipment is
+      // already anchored, so a mapping failure must not trigger a re-anchor.
+      try {
+        const lookup = { shipmentId: shipment._id.toString(), network: config.stellarNetwork };
+        await shipmentChainIdRepository.allocate(lookup);
+        await shipmentChainIdRepository.recordAnchor(lookup, {
+          contractId: config.escrowContractId,
+          txHash: receipt.txHash,
+          ledger: receipt.ledger,
+        });
+      } catch (mappingErr) {
+        logger.error(
+          { err: mappingErr, shipmentId: shipment._id.toString() },
+          'Failed to persist on-chain shipment id mapping'
+        );
+      }
     } catch (err) {
       const attempts = outbox.attempts + 1;
       const exhausted = attempts >= MAX_ATTEMPTS;

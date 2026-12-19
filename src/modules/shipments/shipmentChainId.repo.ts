@@ -19,6 +19,17 @@ export interface ShipmentChainIdMapping {
   network: ChainNetwork;
   /** Allocation time, ISO 8601 UTC. Allocations are permanent. */
   allocatedAt: string;
+  /** Creation metadata — absent until the anchoring transaction is confirmed. */
+  contractId?: string;
+  txHash?: string;
+  ledger?: number;
+}
+
+/** Where the shipment was anchored; recorded once the create transaction confirms. */
+export interface ShipmentChainIdAnchor {
+  contractId?: string;
+  txHash: string;
+  ledger: number;
 }
 
 /** Lookup key for the mapping — a mapping is 1:1 per `(network, shipmentId)`. */
@@ -41,6 +52,15 @@ export interface ShipmentChainIdRepository {
    * shipment that does not exist.
    */
   allocate(input: ShipmentChainIdLookup): Promise<ShipmentChainIdMapping>;
+  /**
+   * Attach creation metadata to an existing mapping. The first anchor wins: a
+   * mapping that already has a `txHash` is returned unchanged, so replays are
+   * harmless. Rejects with `ERR_SHIPMENT_NOT_FOUND` when no mapping exists.
+   */
+  recordAnchor(
+    input: ShipmentChainIdLookup,
+    anchor: ShipmentChainIdAnchor
+  ): Promise<ShipmentChainIdMapping>;
 }
 
 /** `chainShipmentId` collisions tolerated before allocation gives up. */
@@ -57,7 +77,9 @@ export const CHAIN_SHIPMENT_ID_SYMBOL_PREFIX = 'nv_';
 const DUPLICATE_KEY_ERROR_CODE = 11000;
 
 type MappingFilter = Pick<IShipmentChainId, 'shipmentId' | 'network'>;
-type MappingFields = MappingFilter & Pick<IShipmentChainId, 'chainShipmentId' | 'createdAt'>;
+type MappingFields = MappingFilter &
+  Pick<IShipmentChainId, 'chainShipmentId' | 'createdAt'> &
+  Partial<Pick<IShipmentChainId, 'contractId' | 'txHash' | 'ledger'>>;
 
 function sequenceId(network: ChainNetwork): string {
   return `shipment_chain_id:${network}`;
@@ -77,6 +99,9 @@ function toMapping(doc: MappingFields): ShipmentChainIdMapping {
     chainShipmentId: doc.chainShipmentId,
     network: doc.network,
     allocatedAt: doc.createdAt.toISOString(),
+    ...(doc.contractId ? { contractId: doc.contractId } : {}),
+    ...(doc.txHash ? { txHash: doc.txHash } : {}),
+    ...(doc.ledger !== undefined && doc.ledger !== null ? { ledger: doc.ledger } : {}),
   };
 }
 
@@ -172,6 +197,39 @@ export async function allocateShipmentChainId(
 }
 
 /**
+ * Record where a shipment was anchored. Conditional on `txHash` being unset, so
+ * two racing workers cannot overwrite each other and a replay never rewrites history.
+ */
+export async function recordShipmentChainAnchor(
+  input: ShipmentChainIdLookup,
+  anchor: ShipmentChainIdAnchor
+): Promise<ShipmentChainIdMapping> {
+  const filter = mappingFilter(input);
+  const updated = await ShipmentChainId.findOneAndUpdate(
+    { ...filter, txHash: { $exists: false } },
+    {
+      $set: {
+        txHash: anchor.txHash,
+        ledger: anchor.ledger,
+        ...(anchor.contractId ? { contractId: anchor.contractId } : {}),
+      },
+    },
+    { new: true }
+  ).lean<IShipmentChainId>();
+  if (updated) {
+    return toMapping(updated);
+  }
+
+  const current = await ShipmentChainId.findOne(filter).lean<IShipmentChainId>();
+  if (!current) {
+    throw new AppError(404, 'Shipment has no on-chain id', ErrorCodes.SHIPMENT_NOT_FOUND, {
+      shipmentId: input.shipmentId,
+    });
+  }
+  return toMapping(current);
+}
+
+/**
  * Derived `Symbol` for the `Symbol`-typed chain functions, so anchoring/escrow and
  * `update_status` address the same numeric shipment identity. The value is validated
  * as a u64 first: `nv_0x1f` is a legal Symbol but a nonsense shipment id.
@@ -188,4 +246,5 @@ export function chainShipmentIdSymbol(chainShipmentId: string): string {
 export const shipmentChainIdRepository: ShipmentChainIdRepository = {
   read: readShipmentChainId,
   allocate: allocateShipmentChainId,
+  recordAnchor: recordShipmentChainAnchor,
 };

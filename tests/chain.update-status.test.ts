@@ -226,9 +226,16 @@ describe('SorobanAdapter.updateStatus — error mapping (#1047)', () => {
   });
 
   it('keeps the raw contract code for unmapped errors', () => {
-    const err = updateStatusErrorToAppError(21);
+    const err = updateStatusErrorToAppError(99);
     expect(err.code).toBe(ErrorCodes.CHAIN_UNKNOWN);
-    expect(err.details).toEqual({ contractCode: 21, function: 'update_status' });
+    expect(err.details).toEqual({ contractCode: 99, function: 'update_status' });
+  });
+
+  it('surfaces RateLimitExceeded as 429 ERR_CHAIN_RATE_LIMITED (#1007)', () => {
+    const err = updateStatusErrorToAppError(21);
+    expect(err.statusCode).toBe(429);
+    expect(err.code).toBe(ErrorCodes.CHAIN_RATE_LIMITED);
+    expect(err.message).toContain('RateLimitExceeded');
   });
 
   it('covers every code in the update_status error table', () => {

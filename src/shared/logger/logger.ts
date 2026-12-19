@@ -1,4 +1,5 @@
 import pino from 'pino';
+import { redactDeep } from '../security/redact.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 // pino-pretty spawns a worker thread per logger instance. Under Jest every
@@ -19,6 +20,13 @@ const isTest = process.env.NODE_ENV === 'test' || typeof process.env.JEST_WORKER
 export const logger = pino({
   level: process.env.LOG_LEVEL ?? (isProd ? 'info' : 'debug'),
   base: undefined,
+  // Last line of defence against a signer key reaching the logs: every argument
+  // is scrubbed for Stellar secret seeds before it is serialized.
+  hooks: {
+    logMethod(args, method) {
+      method.apply(this, args.map(arg => redactDeep(arg)) as Parameters<typeof method>);
+    },
+  },
   timestamp: pino.stdTimeFunctions.isoTime,
   redact: isProd
     ? {

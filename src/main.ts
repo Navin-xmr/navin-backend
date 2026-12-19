@@ -13,12 +13,22 @@ import { startAlertWorker } from './workers/alert.worker.js';
 import { startMaintenanceWorker, scheduleMaintenanceJobs } from './workers/maintenance.worker.js';
 import { logger } from './shared/logger/logger.js';
 import { getChainAdapter } from './services/chain/factory.js';
+import { assertSignerReady } from './services/chain/signerCheck.js';
 import { checkChainReadiness } from './services/chain/readiness.js';
 
 async function main() {
   validateChainAdapterForEnvironment({
     strict: process.env.CHAIN_ADAPTER_STRICT === 'true',
   });
+  // #1003: fatal only where a bad signer would silently break live chain writes.
+  await assertSignerReady(
+    {
+      secretKey: config.stellarSecretKey,
+      horizonUrl: config.horizonUrl,
+      minBalanceXlm: config.signerMinBalanceXlm,
+    },
+    config.nodeEnv === 'production' && config.chainAdapter === 'soroban'
+  );
   await connectMongo(config.mongoUri);
 
   const app = buildApp();

@@ -1029,6 +1029,7 @@ export const UPDATE_STATUS_CONTRACT_ERRORS = {
   ShipmentNotFound: 4,
   InvalidStatus: 5,
   InvalidHash: 6,
+  RateLimitExceeded: 21,
   ShipmentFinalized: 38,
   DuplicateAction: 41,
 } as const;
@@ -1041,6 +1042,7 @@ export const UPDATE_STATUS_ERROR_MAP: Readonly<
   ShipmentNotFound: { code: ErrorCodes.CHAIN_SHIPMENT_NOT_FOUND, status: 404 },
   InvalidStatus: { code: ErrorCodes.CHAIN_INVALID_STATUS, status: 409 },
   InvalidHash: { code: ErrorCodes.CHAIN_INVALID_HASH, status: 422 },
+  RateLimitExceeded: { code: ErrorCodes.CHAIN_RATE_LIMITED, status: 429 },
   ShipmentFinalized: { code: ErrorCodes.CHAIN_INVALID_STATUS, status: 409 },
   DuplicateAction: { code: ErrorCodes.CHAIN_DUPLICATE_ACTION, status: 409 },
 };

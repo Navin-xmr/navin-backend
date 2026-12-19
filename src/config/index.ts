@@ -34,6 +34,7 @@ export const config = {
   mongoUri: env.MONGO_URI,
   jwtSecret: env.JWT_SECRET,
   stellarSecretKey: env.STELLAR_SECRET_KEY,
+  signerMinBalanceXlm: env.SIGNER_MIN_BALANCE_XLM,
   stellarNetwork: env.STELLAR_NETWORK,
   horizonUrl: stellarUrls.horizonUrl,
   allowedOrigins,
