@@ -1,0 +1,48 @@
+{
+  "spec_version": "2.2.0",
+  "source": {
+    "repository": "Navin-xmr/navin-contracts",
+    "commit": "036d94c0904237e2749ec9bf0f945a55cf0e0744",
+    "path": "contracts/shipment/src/test_event_fixtures.rs"
+  },
+  "vectors": {
+    "anchor": {
+      "input": {
+        "shipment_id": "65f1a2b3c4d5e6f708192a3b",
+        "data_hash": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+        "actor": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H"
+      },
+      "scval_xdr": [
+        "AAAADwAAABg2NWYxYTJiM2M0ZDVlNmY3MDgxOTJhM2I=",
+        "AAAADQAAACDKl4ESyhu9yvrCMbOaI9xNp4bv+BR8TnK5gHeFr+5Iuw==",
+        "AAAAEgAAAAAAAAAAAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+      ]
+    },
+    "delivery_success": {
+      "topic_xdr": "AAAADwAAABBkZWxpdmVyeV9zdWNjZXNz",
+      "value_xdr": "AAAAEAAAAAEAAAAIAAAABQAAAAAAAAAqAAAAEAAAAAEAAAABAAAADwAAAAlEZWxpdmVyZWQAAAAAAAANAAAAIMqXgRLKG73K+sIxs5oj3E2nhu/4FHxOcrmAd4Wv7ki7AAAABQAAAABquPAoAAAAEgAAAAAAAAAAAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMAAAADAAAAAgAAAAMAAAAEAAAADQAAACAIyNoAwaZdLBa8uzv+KQhTDHjkDXlSihtMfubHGdk+Mg==",
+      "decoded_event": {
+        "id": "0002200479567253507-0000000001",
+        "contract_id": "CACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAINCW",
+        "tx_hash": "4a1c0e9b7d2f5836a1b0c9d8e7f60514233241506978a9bacbdcedfe0f1e2d3c",
+        "ledger": 512500,
+        "ledger_closed_at": "2026-09-27T10:30:00Z",
+        "name": "delivery_success",
+        "topic": ["delivery_success"],
+        "data": [
+          "42",
+          "Delivered",
+          "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+          "1790505000",
+          "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+          2,
+          4,
+          "08c8da00c1a65d2c16bcbb3bfe2908530c78e40d79528a1b4c7ee6c719d93e32"
+        ],
+        "schema_version": 2,
+        "event_counter": 4,
+        "idempotency_key": "08c8da00c1a65d2c16bcbb3bfe2908530c78e40d79528a1b4c7ee6c719d93e32"
+      }
+    }
+  }
+}

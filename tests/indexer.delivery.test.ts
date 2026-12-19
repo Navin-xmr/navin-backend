@@ -60,7 +60,7 @@ describe('delivery event schemas (#1043)', () => {
     expect(SUCCESS.topic).toEqual(['delivery_success']);
     expect(CONFIRMED.topic).toEqual(['delivery_confirmed']);
     for (const e of [SUCCESS, CONFIRMED]) {
-      expect(e.data).toHaveLength(5);
+      expect(e.data).toHaveLength(8);
       expect(e.data[1]).toBe('Delivered');
     }
   });
@@ -81,6 +81,7 @@ describe('delivery event schemas (#1043)', () => {
 
 describe('Soroban ScVal decoding of delivery events (#1043)', () => {
   const hash = Buffer.from(SUCCESS.data[2], 'hex');
+  const key = Buffer.from(SUCCESS.idempotency_key, 'hex');
   const tuple = (actor: string) =>
     nativeToScVal(
       [
@@ -89,8 +90,22 @@ describe('Soroban ScVal decoding of delivery events (#1043)', () => {
         nativeToScVal(hash, { type: 'bytes' }),
         nativeToScVal(BigInt(DELIVERY_SEC), { type: 'u64' }),
         new Address(actor).toScVal(),
+        nativeToScVal(SUCCESS.schema_version, { type: 'u32' }),
+        nativeToScVal(SUCCESS.event_counter, { type: 'u32' }),
+        nativeToScVal(key, { type: 'bytes' }),
       ],
-      { type: ['scvU64', 'scvVec', 'scvBytes', 'scvU64', 'scvAddress'] as never }
+      {
+        type: [
+          'scvU64',
+          'scvVec',
+          'scvBytes',
+          'scvU64',
+          'scvAddress',
+          'scvU32',
+          'scvU32',
+          'scvBytes',
+        ] as never,
+      }
     );
 
   it.each([
@@ -123,7 +138,16 @@ describe('Soroban ScVal decoding of delivery events (#1043)', () => {
     expect(out[0]).toMatchObject({
       name,
       topic: [name],
-      data: [CHAIN_ID, 'Delivered', SUCCESS.data[2], String(DELIVERY_SEC), actor],
+      data: [
+        CHAIN_ID,
+        'Delivered',
+        SUCCESS.data[2],
+        String(DELIVERY_SEC),
+        actor,
+        SUCCESS.schema_version,
+        SUCCESS.event_counter,
+        SUCCESS.idempotency_key,
+      ],
     });
   });
 });

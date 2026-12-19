@@ -63,11 +63,12 @@ function fakeServer(simulate: () => Promise<unknown>): FakeServer {
   };
 }
 
-function adapterWith(server: FakeServer): SorobanAdapter {
+function adapterWith(server: FakeServer, maxTransactionBytes?: number): SorobanAdapter {
   return new SorobanAdapter({
     secretKey: KEYPAIR.secret(),
     contractId: CONTRACT_ID,
     networkPassphrase: Networks.TESTNET,
+    maxTransactionBytes,
     rpcServer: server as unknown as ConstructorParameters<typeof SorobanAdapter>[0] extends infer O
       ? O extends { rpcServer?: infer S }
         ? S
@@ -131,6 +132,25 @@ describe('SorobanAdapter.updateStatus — ABI encoding (#1047)', () => {
       expect(args[3]!.bytes().length).toBe(32);
     }
   );
+
+  it('rejects an assembled transaction over the size ceiling before signing or send', async () => {
+    const server = fakeServer(async () => successfulSimulation());
+    const adapter = adapterWith(server, 1);
+
+    let error: unknown;
+    try {
+      await adapter.updateStatus(input());
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toMatchObject({
+      code: ErrorCodes.CHAIN_TRANSACTION_TOO_LARGE,
+      statusCode: 413,
+    });
+    expect(JSON.stringify(error)).not.toContain(KEYPAIR.secret());
+    expect(server.sendTransaction).not.toHaveBeenCalled();
+  });
 
   it('passes data_hash through byte-for-byte (adapter never recomputes it)', async () => {
     const server = fakeServer(async () => successfulSimulation());

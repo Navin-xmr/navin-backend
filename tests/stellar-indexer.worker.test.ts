@@ -37,6 +37,13 @@ const deadLetterFindMock = jest.fn(() => ({
 }));
 const deadLetterUpdateOneMock = jest.fn(async () => ({ modifiedCount: 1 }));
 const dispatchAlertMock = jest.fn(async (_payload: { type: string }) => {});
+const V2_KEY = 'a'.repeat(64);
+const v2Envelope = {
+  schema_version: 2 as const,
+  event_counter: 1,
+  idempotency_key: V2_KEY,
+};
+const v2Data = (data: unknown[]): unknown[] => [...data, 2, 1, V2_KEY];
 const paymentModelMock = createPaymentModelMock({
   PaymentModel: {
     findOneAndUpdate: paymentFindOneAndUpdateMock,
@@ -81,8 +88,14 @@ await jest.unstable_mockModule('../src/services/queue.service.js', () => ({
   dispatchAlert: dispatchAlertMock,
 }));
 
-const { indexStellarTransactions, replayIndexerDeadLetters } =
-  await import('../src/workers/stellar-indexer.worker.js');
+const {
+  buildIndexerCursorKey,
+  getStoredCursorState,
+  indexStellarTransactions,
+  replayIndexerDeadLetters,
+  saveStoredCursor,
+} = await import('../src/workers/stellar-indexer.worker.js');
+const { connectMongo } = await import('../src/infra/mongo/connection.js');
 
 const CONTRACT_ID = 'CACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAINCW';
 const PAYEE = 'GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H';
@@ -152,7 +165,8 @@ describe('stellar indexer worker - event driven', () => {
       ledger_closed_at: '2026-09-27T10:00:00Z',
       name: CHAIN_EVENT_NAMES.ANCHOR,
       topic: [CHAIN_EVENT_NAMES.ANCHOR, shipment._id],
-      data: ['a'.repeat(64), 100],
+      ...v2Envelope,
+      data: v2Data(['a'.repeat(64), 100]),
     };
 
     const result = await indexStellarTransactions(makeAdapter([malformed, valid]));
@@ -187,7 +201,8 @@ describe('stellar indexer worker - event driven', () => {
       ledger_closed_at: '2026-09-27T10:00:00Z',
       name: CHAIN_EVENT_NAMES.ANCHOR,
       topic: [CHAIN_EVENT_NAMES.ANCHOR, shipment._id],
-      data: ['b'.repeat(64), 105],
+      ...v2Envelope,
+      data: v2Data(['b'.repeat(64), 105]),
     };
     const record = { _id: { toString: () => 'dead-letter-1' }, candidatePayload: event };
     deadLetterFindMock.mockImplementation(() => ({
@@ -215,7 +230,8 @@ describe('stellar indexer worker - event driven', () => {
         ledger_closed_at: '2026-09-27T10:00:00Z',
         name: CHAIN_EVENT_NAMES.ANCHOR,
         topic: [CHAIN_EVENT_NAMES.ANCHOR, shipment._id],
-        data: ['a'.repeat(64), 100],
+        ...v2Envelope,
+        data: v2Data(['a'.repeat(64), 100]),
       },
     ];
 
@@ -235,7 +251,7 @@ describe('stellar indexer worker - event driven', () => {
       })
     );
     expect(ledgerUpdateOneMock).toHaveBeenCalledWith(
-      { transactionHash: mockEvents[0].tx_hash },
+      { idempotencyKey: V2_KEY },
       expect.objectContaining({
         $setOnInsert: {
           shipmentId: shipment._id,
@@ -264,6 +280,50 @@ describe('stellar indexer worker - event driven', () => {
     expect(anchorUpdate.$set.dataHash).toBe('a'.repeat(64));
   });
 
+  it('uses a per-network/per-contract cursor and resumes strictly after the supplied id', async () => {
+    const shipment = createMockShipment();
+    const event: ChainEvent = {
+      id: 'evt-after-cursor',
+      contract_id: CONTRACT_ID,
+      tx_hash: '99'.repeat(32),
+      ledger: 102,
+      ledger_closed_at: '2026-09-27T10:00:00Z',
+      name: CHAIN_EVENT_NAMES.ANCHOR,
+      topic: [CHAIN_EVENT_NAMES.ANCHOR, shipment._id],
+      ...v2Envelope,
+      data: v2Data(['c'.repeat(64), 102]),
+    };
+    let receivedCursor: string | { id: string; ledger: number } | undefined;
+    const adapter = makeAdapter([event]);
+    adapter.streamEvents = async function* (cursor) {
+      receivedCursor = cursor;
+      yield* [event];
+    };
+
+    const cursorKey = buildIndexerCursorKey('public', CONTRACT_ID);
+    await connectMongo(process.env.MONGO_URI ?? '');
+    await saveStoredCursor(
+      'evt-before-cursor',
+      cursorKey,
+      new Date('2026-09-27T10:00:00Z'),
+      102
+    );
+    const restoredCursor = await getStoredCursorState(cursorKey);
+    expect(restoredCursor).toEqual({ cursor: 'evt-before-cursor', ledger: 102 });
+    const result = await indexStellarTransactions(adapter, undefined, {
+      persistCursor: false,
+      cursorScope: { network: 'public', contractId: CONTRACT_ID },
+    });
+
+    expect(receivedCursor).toEqual({ id: 'evt-before-cursor', ledger: 102 });
+    expect(result.processed).toBe(1);
+    expect(result.lastCursor).toBe(event.id);
+    expect(cursorKey).toBe(`stellar_indexer:public:${CONTRACT_ID}`);
+    expect(buildIndexerCursorKey('testnet', CONTRACT_ID)).not.toBe(
+      buildIndexerCursorKey('public', CONTRACT_ID)
+    );
+  });
+
   it('writes milestoneEvent (not eventType) with no top-level dataHash for esc_init', async () => {
     const initEvent: ChainEvent = {
       id: 'evt-init-1',
@@ -273,13 +333,14 @@ describe('stellar indexer worker - event driven', () => {
       ledger_closed_at: '2026-09-27T10:00:00Z',
       name: 'esc_init',
       topic: ['esc_init', '66a0b1c2d3e4f50617283940'],
-      data: [
+      ...v2Envelope,
+      data: v2Data([
         '65f1a2b3c4d5e6f708192a3b',
         PAYEE,
         'GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA',
         CONTRACT_ID,
         '1500000000',
-      ],
+      ]),
     };
 
     await indexStellarTransactions(makeAdapter([initEvent]));
@@ -304,7 +365,8 @@ describe('stellar indexer worker - event driven', () => {
       ledger_closed_at: '2026-09-27T10:00:00Z',
       name: 'anchor',
       topic: ['anchor', 'ship-1'],
-      data: ['a'.repeat(64), 100],
+      ...v2Envelope,
+      data: v2Data(['a'.repeat(64), 100]),
     };
 
     await indexStellarTransactions(makeAdapter([anchorEvent], 2));
@@ -346,7 +408,8 @@ describe('stellar indexer worker - event driven', () => {
       ledger_closed_at: '2026-09-27T10:00:00Z',
       name: 'esc_rel',
       topic: ['esc_rel', '66a0b1c2d3e4f50617283940'],
-      data: ['a'.repeat(64), Keypair.random().publicKey(), '1500000000'],
+      ...v2Envelope,
+      data: v2Data(['a'.repeat(64), Keypair.random().publicKey(), '1500000000']),
     };
     const payment = {
       _id: { toString: () => '66a0b1c2d3e4f50617283940' },
@@ -369,7 +432,7 @@ describe('stellar indexer worker - event driven', () => {
     // #797 — all three indexed event classes must insert the canonical
     // `milestoneEvent` field, never the legacy split-brain `eventType`.
     expect(ledgerUpdateOneMock).toHaveBeenCalledWith(
-      { transactionHash: releaseEvent.tx_hash },
+      { idempotencyKey: V2_KEY },
       expect.objectContaining({
         $setOnInsert: expect.objectContaining({
           shipmentId: '65f1a2b3c4d5e6f708192a3b',

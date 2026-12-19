@@ -38,6 +38,9 @@ const functions = loadFixture<{
   tx_result: Json;
 }>('functions.json');
 const events = loadFixture<{ spec_version: string; events: Record<string, Json> }>('events.json');
+const eventsV1 = loadFixture<{ spec_version: string; events: Record<string, Json> }>(
+  'events-v1.json'
+);
 const errors = loadFixture<{ spec_version: string; errors: Json[] }>('errors.json');
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -204,6 +207,30 @@ describe('v2 event schemas — round trip and mutations', () => {
       expect(ChainEventSchema.safeParse({ ...fixture, extra: true }).success).toBe(false);
       expect(ChainEventSchema.safeParse({ ...fixture, data: [] }).success).toBe(false);
       expect(ChainEventSchema.safeParse({ ...fixture, ledger: -1 }).success).toBe(false);
+    });
+
+    it('rejects a legacy v1 payload with a clear invalid-event error', () => {
+      expect(() => parseChainEvent(eventsV1.events.anchor)).toThrow(
+        'Legacy v1 event payload rejected'
+      );
+      expect(ChainEventSchema.safeParse(eventsV1.events.anchor).success).toBe(false);
+    });
+
+    it('rejects an unsupported schema version with ERR_CHAIN_INVALID_EVENT', () => {
+      const fixture = clone(events.events.anchor);
+      fixture.schema_version = 3;
+      fixture.data = [...(fixture.data as unknown[]).slice(0, -3), 3, 1, fixture.idempotency_key];
+
+      try {
+        parseChainEvent(fixture);
+        throw new Error('expected parseChainEvent to reject');
+      } catch (error) {
+        expect(error).toMatchObject({
+          code: ErrorCodes.CHAIN_INVALID_EVENT,
+          message: 'Unsupported event schema_version 3; expected 2',
+        });
+      }
+      expect(ChainEventSchema.safeParse(fixture).success).toBe(false);
     });
   });
 });

@@ -104,7 +104,7 @@ describe('indexer dispute events — raise → resolve fixture paths (#1053)', (
 
     expect(ledgerUpdateOneMock).toHaveBeenNthCalledWith(
       1,
-      { transactionHash: raised.tx_hash },
+      { idempotencyKey: raised.idempotency_key },
       expect.any(Object),
       {
         upsert: true,

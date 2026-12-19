@@ -52,6 +52,7 @@ import {
 } from '../../shared/types/chain.js';
 import type { ChainEvent } from '../../shared/types/chain.js';
 import { generateDataHash } from '../../shared/utils/crypto.js';
+import { buildIdempotencyKey } from './idempotency.js';
 import { KeyedSerializer } from './serializer.js';
 import type {
   AddCarrierInput,
@@ -398,7 +399,9 @@ export class SimulatedAdapter implements ChainAdapter {
 
   async *streamEvents(cursor?: ChainEventCursor): AsyncIterable<ChainEvent> {
     const publicKey = this.signer().publicKey();
-    let position = cursor;
+    const cursorId = typeof cursor === 'string' ? cursor : cursor?.id;
+    const cursorLedger = typeof cursor === 'string' ? undefined : cursor?.ledger;
+    let position = cursorId;
 
     for (;;) {
       const records = await this.wrap(() =>
@@ -407,7 +410,7 @@ export class SimulatedAdapter implements ChainAdapter {
       for (const record of records) {
         position = record.paging_token;
         const event = this.toAnchorEvent(record);
-        if (event) yield event;
+        if (event && (cursorLedger === undefined || event.ledger >= cursorLedger)) yield event;
       }
       if (records.length < PAGE_SIZE) return;
     }
@@ -485,6 +488,12 @@ export class SimulatedAdapter implements ChainAdapter {
       if (!SymbolSchema.safeParse(shipmentId).success) continue;
       if (!Bytes32HexSchema.safeParse(dataHash).success) continue;
 
+      const eventCounter = 1;
+      const idempotencyKey = buildIdempotencyKey({
+        shipmentId,
+        eventType: CHAIN_EVENT_NAMES.ANCHOR,
+        eventCounter,
+      });
       return parseChainEvent({
         id: record.paging_token,
         contract_id: SIMULATED_CONTRACT_ID,
@@ -493,7 +502,10 @@ export class SimulatedAdapter implements ChainAdapter {
         ledger_closed_at: record.created_at,
         name: CHAIN_EVENT_NAMES.ANCHOR,
         topic: [CHAIN_EVENT_NAMES.ANCHOR, shipmentId],
-        data: [dataHash, record.ledger_attr],
+        schema_version: 2,
+        event_counter: eventCounter,
+        idempotency_key: idempotencyKey,
+        data: [dataHash, record.ledger_attr, 2, eventCounter, idempotencyKey],
       });
     }
     return null;

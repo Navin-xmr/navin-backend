@@ -55,6 +55,22 @@ export function enforceSorobanResourceBudget(
   );
 }
 
+/** Rejects an assembled transaction that exceeds the configured byte ceiling. */
+export function enforceSorobanTransactionSize(
+  transactionXdr: string,
+  maxTransactionBytes: number
+): void {
+  const transactionBytes = Buffer.from(transactionXdr, 'base64').length;
+  if (transactionBytes <= maxTransactionBytes) return;
+
+  throw new AppError(
+    413,
+    'Soroban transaction exceeds the configured size limit',
+    ErrorCodes.CHAIN_TRANSACTION_TOO_LARGE,
+    { transactionBytes, maxTransactionBytes }
+  );
+}
+
 /** Returns the process-local over-budget counter for operational diagnostics. */
 export function getSorobanBudgetRejectionCount(): number {
   return budgetRejectionCount;

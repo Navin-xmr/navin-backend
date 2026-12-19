@@ -82,7 +82,8 @@ import type {
   UpdateStatusInput,
   UpdateStatusResult,
 } from './types.js';
-import { enforceSorobanResourceBudget } from './fee-policy.js';
+import { enforceSorobanResourceBudget, enforceSorobanTransactionSize } from './fee-policy.js';
+import { encodeAnchorArgs } from './contract-encoding.js';
 import { serializeSubmission } from './sequence-lock.js';
 
 /** Contract rejections that mean "this exact thing was already done". */
@@ -116,6 +117,8 @@ export interface SorobanAdapterOptions {
   pollTimeoutMs?: number;
   /** Delay between polls. Default 1s. */
   pollIntervalMs?: number;
+  /** Maximum assembled transaction size in bytes. */
+  maxTransactionBytes?: number;
 }
 
 export class SorobanAdapter implements ChainAdapter {
@@ -128,6 +131,7 @@ export class SorobanAdapter implements ChainAdapter {
   private readonly sleep: ((ms: number) => Promise<void>) | undefined;
   private readonly pollTimeoutMs: number;
   private readonly pollIntervalMs: number;
+  private readonly maxTransactionBytes: number;
   private stateReader: ChainStateReader | undefined;
   /** Completed submissions by idempotency key (#1078). */
   private readonly receipts = new ReceiptCache();
@@ -153,6 +157,8 @@ export class SorobanAdapter implements ChainAdapter {
     this.sleep = options.sleep;
     this.pollTimeoutMs = options.pollTimeoutMs ?? 30_000;
     this.pollIntervalMs = options.pollIntervalMs ?? 1_000;
+    this.maxTransactionBytes =
+      options.maxTransactionBytes ?? config.sorobanFeePolicy.maxTransactionBytes;
     this.stateReader = options.stateReader;
   }
 
@@ -192,12 +198,7 @@ export class SorobanAdapter implements ChainAdapter {
     return this.submitOnce(key, async () => {
       await this.preflight({ actor: input.actor });
 
-      const op = contract.call(
-        'anchor',
-        nativeToScVal(input.shipment_id, { type: 'symbol' }),
-        nativeToScVal(Buffer.from(input.data_hash, 'hex'), { type: 'bytes' }),
-        new Address(input.actor).toScVal()
-      );
+      const op = contract.call('anchor', ...encodeAnchorArgs(input));
 
       const { txHash, ledger } = await serializeSubmission(this.signer().publicKey(), () =>
         this.submitWithRetry(op)
@@ -771,9 +772,11 @@ export class SorobanAdapter implements ChainAdapter {
   ): AsyncIterable<ChainEvent | ChainEventDecodeFailure> {
     if (!this.contractId) return;
 
+    const cursorId = typeof cursor === 'string' ? cursor : cursor?.id;
+    const cursorLedger = typeof cursor === 'string' ? undefined : cursor?.ledger;
     let startLedger: number | undefined;
-    if (cursor && /^\d+$/.test(cursor)) {
-      startLedger = parseInt(cursor, 10);
+    if (cursorId && /^\d+$/.test(cursorId)) {
+      startLedger = parseInt(cursorId, 10);
     }
 
     try {
@@ -784,13 +787,14 @@ export class SorobanAdapter implements ChainAdapter {
           topics: [['anchor'], ['esc_init'], ['esc_rel']],
         },
       ];
-      const request: rpc.Api.GetEventsRequest = cursor
-        ? { cursor, filters }
+      const request: rpc.Api.GetEventsRequest = cursorId
+        ? { cursor: cursorId, filters }
         : { startLedger: startLedger ?? 0, filters };
 
       const response = await this.server.getEvents(request);
 
       for (const rawEvent of response.events ?? []) {
+        if (cursorLedger !== undefined && rawEvent.ledger < cursorLedger) continue;
         try {
           const parsed = parseChainEvent({
             id: rawEvent.id,
@@ -886,6 +890,7 @@ export class SorobanAdapter implements ChainAdapter {
 
     // 2. Assemble
     const assembled = rpc.assembleTransaction(tx, simRes).build();
+    enforceSorobanTransactionSize(assembled.toXDR(), this.maxTransactionBytes);
 
     // 3. Sign
     assembled.sign(keypair);

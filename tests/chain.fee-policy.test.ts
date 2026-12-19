@@ -45,4 +45,16 @@ describe('Soroban resource fee policy', () => {
     );
     expect(getSorobanBudgetRejectionCount()).toBe(1);
   });
+
+  it('rejects an assembled transaction above the configured byte ceiling', async () => {
+    const { enforceSorobanTransactionSize } = await import('../src/services/chain/fee-policy.js');
+    const transactionXdr = Buffer.from('x'.repeat(101)).toString('base64');
+
+    expect(() => enforceSorobanTransactionSize(transactionXdr, 100)).toThrow(
+      expect.objectContaining({
+        statusCode: 413,
+        code: 'ERR_CHAIN_TRANSACTION_TOO_LARGE',
+      })
+    );
+  });
 });

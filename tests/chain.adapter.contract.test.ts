@@ -16,6 +16,8 @@ const CONTRACT_ID = 'CACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAINCW';
 const ANCHOR_INPUT = { shipment_id: 'shipment_1', data_hash: 'a1'.repeat(32), actor: ACTOR };
 const RELEASE_INPUT = { caller: ACTOR, shipment_id: 'shipment_1' };
 const SOROBAN_TX = 'c3'.repeat(32);
+const ANCHOR_KEY = 'a'.repeat(64);
+const RELEASE_KEY = 'b'.repeat(64);
 
 function createFakeHorizon() {
   const submitted: Transaction[] = [];
@@ -53,7 +55,10 @@ const STREAM_FIXTURE: ChainEvent[] = [
     ledger_closed_at: '2026-09-27T10:00:00.000Z',
     name: CHAIN_EVENT_NAMES.ANCHOR,
     topic: [CHAIN_EVENT_NAMES.ANCHOR, 'shipment_1'],
-    data: ['a1'.repeat(32), 512345],
+    schema_version: 2,
+    event_counter: 1,
+    idempotency_key: ANCHOR_KEY,
+    data: ['a1'.repeat(32), 512345, 2, 1, ANCHOR_KEY],
   },
   {
     id: 'evt-rel-1',
@@ -63,7 +68,10 @@ const STREAM_FIXTURE: ChainEvent[] = [
     ledger_closed_at: '2026-09-27T11:00:00.000Z',
     name: CHAIN_EVENT_NAMES.ESCROW_RELEASE,
     topic: [CHAIN_EVENT_NAMES.ESCROW_RELEASE, 'payment_1'],
-    data: ['b2'.repeat(32), ACTOR, '1500000000'],
+    schema_version: 2,
+    event_counter: 2,
+    idempotency_key: RELEASE_KEY,
+    data: ['b2'.repeat(32), ACTOR, '1500000000', 2, 2, RELEASE_KEY],
   },
 ];
 
