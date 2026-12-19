@@ -112,6 +112,9 @@ LedgerBlockSchema.index({ shipmentId: 1, milestoneEvent: 1, createdAt: -1 });
 // Replaces the stale { eventType: 1, createdAt: -1 } index (issue #799).
 LedgerBlockSchema.index({ milestoneEvent: 1, createdAt: -1 });
 
+// #1162 — supports global getLedgerBlocks sort ({ createdAt: -1, _id: -1 }) without in-memory sorts.
+LedgerBlockSchema.index({ createdAt: -1, _id: -1 });
+
 // Allows fast lookup / deduplication by on-chain data hash.
 LedgerBlockSchema.index({ dataHash: 1 }, { sparse: true });
 
