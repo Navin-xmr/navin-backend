@@ -103,7 +103,7 @@ describe('SorobanAdapter pipeline', () => {
             ledger: 101,
             ledgerClosedAt: '2026-09-27T10:00:01Z',
             topic: ['anchor', 'shipment_1'],
-            value: ['a'.repeat(64), 101],
+            value: ['a'.repeat(64), 101, 2, 1, 'b'.repeat(64)],
           },
         ],
       })),

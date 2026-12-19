@@ -37,6 +37,7 @@ export function chainSecondsToDate(seconds: string): Date {
 function toEventRecord(event: DeliveryChainEvent): IDeliveryEventRecord {
   return {
     eventId: event.id,
+    idempotencyKey: event.idempotency_key,
     txHash: event.tx_hash,
     ledger: event.ledger,
     deliveredAt: chainSecondsToDate(event.data[3]),
@@ -64,7 +65,12 @@ export async function recordDeliveryEvent(
   const record = toEventRecord(event);
 
   const existing = await ShipmentDelivery.findOne({ chainShipmentId }).lean<IShipmentDelivery>();
-  if (existing?.success?.eventId === event.id || existing?.confirmed?.eventId === event.id) {
+  if (
+    existing?.success?.eventId === event.id ||
+    existing?.confirmed?.eventId === event.id ||
+    existing?.success?.idempotencyKey === event.idempotency_key ||
+    existing?.confirmed?.idempotencyKey === event.idempotency_key
+  ) {
     return 'duplicate';
   }
   // A different event for an already-filled slot (distinct id) is also ignored: the

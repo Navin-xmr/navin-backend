@@ -89,6 +89,7 @@ const EnvShape = z.object({
   SOROBAN_MAX_RESOURCE_FEE_PUBLIC: z.coerce.number().int().positive().safe().default(1_000_000),
   SOROBAN_MAX_CPU_INSTRUCTIONS: z.coerce.number().int().positive().safe().default(100_000_000),
   SOROBAN_MAX_LEDGER_BYTES: z.coerce.number().int().positive().safe().default(40_000_000),
+  SOROBAN_MAX_TRANSACTION_BYTES: z.coerce.number().int().positive().safe().default(100_000),
   CHAIN_WEBHOOK_ENCRYPTION_KEY: z.preprocess(
     value => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z

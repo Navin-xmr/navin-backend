@@ -96,7 +96,7 @@ describe('Event-driven indexer golden fixtures replay', () => {
     // Verify call 1: anchor -> IN_TRANSIT
     expect(ledgerUpdateOneMock).toHaveBeenNthCalledWith(
       1,
-      { transactionHash: events[0].tx_hash },
+      { idempotencyKey: events[0].idempotency_key },
       {
         $setOnInsert: {
           shipmentId: '65f1a2b3c4d5e6f708192a3b',
@@ -107,6 +107,11 @@ describe('Event-driven indexer golden fixtures replay', () => {
           milestoneEvent: 'IN_TRANSIT',
           confirmations: 3,
           verified: true,
+          schemaVersion: 2,
+          eventCounter: events[0].event_counter,
+          idempotencyKey: events[0].idempotency_key,
+          network: 'testnet',
+          contractId: events[0].contract_id,
           dataHash: events[0].data[0],
           metadata: {
             blockNumber: 512345,
@@ -115,6 +120,9 @@ describe('Event-driven indexer golden fixtures replay', () => {
             eventId: events[0].id,
             eventName: events[0].name,
             ledgerClosedAt: events[0].ledger_closed_at,
+            schemaVersion: 2,
+            eventCounter: events[0].event_counter,
+            idempotencyKey: events[0].idempotency_key,
             dataHash: events[0].data[0],
             indexedAt: expect.any(String),
           },
@@ -126,7 +134,7 @@ describe('Event-driven indexer golden fixtures replay', () => {
     // Verify call 2: esc_init -> SETTLEMENT_INITIATED
     expect(ledgerUpdateOneMock).toHaveBeenNthCalledWith(
       2,
-      { transactionHash: events[1].tx_hash },
+      { idempotencyKey: events[1].idempotency_key },
       {
         $setOnInsert: {
           shipmentId: '65f1a2b3c4d5e6f708192a3b',
@@ -137,6 +145,11 @@ describe('Event-driven indexer golden fixtures replay', () => {
           milestoneEvent: 'SETTLEMENT_INITIATED',
           confirmations: 3,
           verified: true,
+          schemaVersion: 2,
+          eventCounter: events[1].event_counter,
+          idempotencyKey: events[1].idempotency_key,
+          network: 'testnet',
+          contractId: events[1].contract_id,
           metadata: {
             blockNumber: 512346,
             ledger: 512346,
@@ -144,6 +157,9 @@ describe('Event-driven indexer golden fixtures replay', () => {
             eventId: events[1].id,
             eventName: events[1].name,
             ledgerClosedAt: events[1].ledger_closed_at,
+            schemaVersion: 2,
+            eventCounter: events[1].event_counter,
+            idempotencyKey: events[1].idempotency_key,
             paymentId: '66a0b1c2d3e4f50617283940',
             payer: events[1].data[1],
             payee: events[1].data[2],
@@ -159,7 +175,7 @@ describe('Event-driven indexer golden fixtures replay', () => {
     // Verify call 3: esc_rel -> SETTLEMENT_COMPLETED
     expect(ledgerUpdateOneMock).toHaveBeenNthCalledWith(
       3,
-      { transactionHash: events[2].tx_hash },
+      { idempotencyKey: events[2].idempotency_key },
       {
         $setOnInsert: {
           shipmentId: '66a0b1c2d3e4f50617283940',
@@ -170,6 +186,11 @@ describe('Event-driven indexer golden fixtures replay', () => {
           milestoneEvent: 'SETTLEMENT_COMPLETED',
           confirmations: 3,
           verified: true,
+          schemaVersion: 2,
+          eventCounter: events[2].event_counter,
+          idempotencyKey: events[2].idempotency_key,
+          network: 'testnet',
+          contractId: events[2].contract_id,
           metadata: {
             blockNumber: 512400,
             ledger: 512400,
@@ -177,6 +198,9 @@ describe('Event-driven indexer golden fixtures replay', () => {
             eventId: events[2].id,
             eventName: events[2].name,
             ledgerClosedAt: events[2].ledger_closed_at,
+            schemaVersion: 2,
+            eventCounter: events[2].event_counter,
+            idempotencyKey: events[2].idempotency_key,
             paymentId: '66a0b1c2d3e4f50617283940',
             proofHash: events[2].data[0],
             payee: events[2].data[1],

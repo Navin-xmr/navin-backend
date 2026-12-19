@@ -6,7 +6,7 @@ import {
   createSocketIoMock,
   createTelemetryModelMock,
 } from './helpers/mocks.js';
-import type { ChainAdapter } from '../src/services/chain/types.js';
+import type { ChainAdapter, ChainEventCursor } from '../src/services/chain/types.js';
 import type { ChainEvent } from '../src/shared/types/chain.js';
 
 type Row = Record<string, unknown>;
@@ -14,13 +14,13 @@ const store = new Map<string, Row>();
 
 const ledgerUpdateOneMock = jest.fn(
   async (
-    filter: { transactionHash: string },
+    filter: { idempotencyKey: string },
     update: { $setOnInsert?: Row; $set?: Row }
   ): Promise<{ upsertedCount: number }> => {
-    const prior = store.get(filter.transactionHash);
+    const prior = store.get(filter.idempotencyKey);
     const { indexedAt: _ignored, ...rest } = ((update.$set?.metadata as Row) ?? {}) as Row;
     void _ignored;
-    store.set(filter.transactionHash, {
+    store.set(filter.idempotencyKey, {
       ...(prior ?? update.$setOnInsert),
       ...update.$set,
       metadata: rest,
@@ -29,7 +29,9 @@ const ledgerUpdateOneMock = jest.fn(
   }
 );
 const ledgerExistsMock = jest.fn(async (filter: { transactionHash: string }) =>
-  store.has(filter.transactionHash) ? { _id: 'x' } : null
+  [...store.values()].some(row => row.transactionHash === filter.transactionHash)
+    ? { _id: 'x' }
+    : null
 );
 
 const paymentModelMock = createPaymentModelMock({
@@ -71,7 +73,7 @@ const events: ChainEvent[] = [
   fixture.events.esc_rel,
 ];
 
-const seenCursors: Array<string | undefined> = [];
+const seenCursors: Array<ChainEventCursor | undefined> = [];
 const adapter: ChainAdapter = {
   async anchorEvent() {
     throw new Error('not used');
@@ -82,7 +84,7 @@ const adapter: ChainAdapter = {
   async updateStatus() {
     throw new Error('not used');
   },
-  async *streamEvents(cursor?: string) {
+  async *streamEvents(cursor?: ChainEventCursor) {
     seenCursors.push(cursor);
     for (const ev of events) yield ev;
   },

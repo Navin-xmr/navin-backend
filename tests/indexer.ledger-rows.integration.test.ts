@@ -31,11 +31,11 @@ import { CHAIN_SPEC_VERSION, ChainEventSchema } from '../src/shared/types/chain.
 type Doc = Record<string, unknown>;
 type Update = { $set?: Doc; $setOnInsert?: Doc };
 
-/** Minimal Mongo upsert semantics for the `{ transactionHash }` filter the indexer uses. */
+/** Minimal Mongo upsert semantics for the idempotency-key filter the indexer uses. */
 class InMemoryLedgerCollection {
   readonly docs = new Map<string, Doc>();
 
-  updateOne(filter: { transactionHash: string }, update: Update, options?: { upsert?: boolean }) {
+  updateOne(filter: { idempotencyKey: string }, update: Update, options?: { upsert?: boolean }) {
     const onInsert = update.$setOnInsert ?? {};
     const set = update.$set ?? {};
     const conflict = Object.keys(set).find(key => key in onInsert);
@@ -43,14 +43,14 @@ class InMemoryLedgerCollection {
       throw new Error(`Updating the path '${conflict}' would create a conflict at '${conflict}'`);
     }
 
-    const existing = this.docs.get(filter.transactionHash);
+    const existing = this.docs.get(filter.idempotencyKey);
     if (existing) {
       Object.assign(existing, structuredClone(set));
       return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
     }
     if (!options?.upsert) return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
 
-    this.docs.set(filter.transactionHash, structuredClone({ ...filter, ...onInsert, ...set }));
+    this.docs.set(filter.idempotencyKey, structuredClone({ ...filter, ...onInsert, ...set }));
     return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 };
   }
 }

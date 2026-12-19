@@ -1,4 +1,5 @@
-import { readFileSync, createHash } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { describe, expect, it } from '@jest/globals';

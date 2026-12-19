@@ -3,7 +3,8 @@
  *
  * Only the delivery events are decoded here. Their on-chain layout (navin-contracts
  * `events.rs`): topic `(Symbol(name),)`, data
- * `(shipment_id: u64, status: ShipmentStatus, data_hash: BytesN<32>, delivery_time: u64, actor: Address)`.
+ * `(shipment_id: u64, status: ShipmentStatus, data_hash: BytesN<32>, delivery_time: u64,
+ * actor: Address, schema_version: u32, event_counter: u32, idempotency_key: BytesN<32>)`.
  * `ShipmentStatus` is a unit-variant enum → ScVal `vec[Symbol]`; u64 → bigint → decimal string.
  * The result is still untrusted: callers must run it through `parseChainEvent`.
  */
@@ -38,8 +39,9 @@ export function decodeDeliveryEvent(raw: {
     if (typeof name !== 'string' || !DELIVERY_NAMES.has(name)) return null;
 
     const native = scValToNative(raw.value) as unknown;
-    if (!Array.isArray(native) || native.length !== 5) return null;
-    const [shipmentId, status, dataHash, deliveryTime, actor] = native as unknown[];
+    if (!Array.isArray(native) || native.length !== 8) return null;
+    const [shipmentId, status, dataHash, deliveryTime, actor, schemaVersion, eventCounter, key] =
+      native as unknown[];
 
     return {
       name,
@@ -52,6 +54,9 @@ export function decodeDeliveryEvent(raw: {
           : dataHash,
         typeof deliveryTime === 'bigint' ? deliveryTime.toString() : deliveryTime,
         actor,
+        schemaVersion,
+        typeof eventCounter === 'bigint' ? Number(eventCounter) : eventCounter,
+        Buffer.isBuffer(key) || key instanceof Uint8Array ? Buffer.from(key).toString('hex') : key,
       ],
     };
   } catch {

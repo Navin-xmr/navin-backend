@@ -110,7 +110,14 @@ describe('Issues 144, 145, 146, 152 - Combined Tests', () => {
 
       expect(response.status).toBe(400);
       expect(response.body.success).toBe(false);
-      expect(response.body.message).toContain('8 characters');
+      expect(response.body.error.details).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: 'password',
+            message: expect.stringContaining('8 characters'),
+          }),
+        ])
+      );
     });
 
     it('should accept password with exactly 8 characters', async () => {

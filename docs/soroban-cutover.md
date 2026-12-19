@@ -20,7 +20,7 @@ Every item needs an owner sign-off and a link to evidence in the cutover PR/tick
 
 ## 2. Cutover steps
 
-1. Note the current head ledger and indexer cursor (`IndexerState` key `stellar_indexer`).
+1. Note the current head ledger and indexer cursor (`IndexerState` key `stellar_indexer:<network>:<contractId>`).
 2. Deploy with `SOROBAN_ADAPTER=soroban`, `SOROBAN_RPC_URL`, `ESCROW_CONTRACT_ID`.
 3. Restart the API and the `worker:stellar` / `worker:stellar-indexer` processes.
 4. Smoke test: create one shipment, anchor it, init and release escrow on a low-value shipment; confirm the events are indexed and reach `verified`.

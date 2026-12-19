@@ -100,6 +100,7 @@ Every row below is 1-to-1 with a key in `src/env.schema.ts`. If you add a key to
 | `SOROBAN_MAX_RESOURCE_FEE_PUBLIC`  |    yes    |      yes       |     yes      | Optional (default `1000000`)                       | Maximum Soroban resource fee on public network, in stroops.                                                                |
 | `SOROBAN_MAX_CPU_INSTRUCTIONS`     |    yes    |      yes       |     yes      | Optional (default `100000000`)                     | Maximum simulated CPU instructions per transaction.                                                                        |
 | `SOROBAN_MAX_LEDGER_BYTES`         |    yes    |      yes       |     yes      | Optional (default `40000000`)                      | Maximum combined simulated ledger disk-read and write bytes.                                                               |
+| `SOROBAN_MAX_TRANSACTION_BYTES`    |    yes    |      yes       |     yes      | Optional (default `100000`)                        | Maximum assembled transaction XDR size before signing/submission.                                                          |
 | `CHAIN_WEBHOOK_ENCRYPTION_KEY`     |    yes    |      yes       |     yes      | Optional; required to create subscriptions         | 64 hex characters (32 bytes). AES-256-GCM key used to encrypt per-subscriber signing secrets at rest.                      |
 
 ### ChainAdapter env matrix

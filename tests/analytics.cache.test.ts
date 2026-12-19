@@ -32,6 +32,7 @@ describe('analytics redis cache', () => {
         del: redisDel,
       })),
       getRedisConnection: jest.fn(() => ({})),
+      getBullMQConnection: jest.fn(() => ({})),
       redisConnection: {},
     }));
 

@@ -8,6 +8,7 @@ import { Types } from 'mongoose';
 
 const recordShipmentEvent = jest.fn<(...args: unknown[]) => Promise<void>>();
 const fanoutMock = {
+  getUserIdsForShipment: jest.fn(async () => [] as string[]),
   fanoutStatusUpdate: jest.fn(async () => undefined),
   fanoutAnomalyDetected: jest.fn(async () => undefined),
   fanoutLocationUpdate: jest.fn(async () => undefined),
