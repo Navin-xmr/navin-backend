@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Organization-scoped analytics summary now matches shipment `enterpriseId` and `logisticsId` fields and casts the organization identifier to an ObjectId (#1119).
+
 ### Added
 
 - Three-ledger Stellar confirmation tracking for released payments and telemetry anchors, with immediate confirmations in simulated mode (#838, #837).
