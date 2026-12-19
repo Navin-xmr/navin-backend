@@ -89,6 +89,10 @@ await jest.unstable_mockModule('../src/modules/shipments/shipmentsEta.cache.js',
   writeShipmentEtaCache: jest.fn(async () => undefined),
 }));
 
+// #1007: status anchoring has its own tests (shipments.status-anchor.test.ts).
+await jest.unstable_mockModule('../src/modules/shipments/shipmentStatusAnchor.js', () => ({
+  anchorShipmentStatus: async () => null,
+}));
 await jest.unstable_mockModule('../src/modules/users/users.model.js', () => ({
   UserModel: { findById: jest.fn(() => null) },
   OrganizationModel: { findById: jest.fn() },

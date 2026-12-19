@@ -27,6 +27,12 @@ export interface IShipmentChainId {
   chainShipmentId: string;
   /** Deployment the id was allocated on. */
   network: ChainNetwork;
+  /** Contract the id was allocated against (creation metadata). */
+  contractId?: string;
+  /** Hash of the transaction that anchored the shipment on-chain. */
+  txHash?: string;
+  /** Ledger sequence of that transaction. */
+  ledger?: number;
   /** Never set by application code: ids are permanent once allocated (ADR lifecycle rules). */
   deletedAt?: Date | null;
   createdAt: Date;
@@ -38,6 +44,9 @@ const ShipmentChainIdSchema = new Schema(
     shipmentId: { type: Schema.Types.ObjectId, ref: 'Shipment', required: true },
     chainShipmentId: { type: String, required: true },
     network: { type: String, enum: ['testnet', 'public'], required: true },
+    contractId: { type: String },
+    txHash: { type: String },
+    ledger: { type: Number },
     deletedAt: { type: Date, default: null },
   },
   { timestamps: true }

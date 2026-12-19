@@ -12,6 +12,8 @@ const updateOneMock = jest.fn<(...args: unknown[]) => Promise<{ matchedCount: nu
 const updateManyMock = jest.fn<(...args: unknown[]) => Promise<{ modifiedCount: number }>>();
 const anchorEventMock = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const actorMock = jest.fn<() => string>();
+const allocateMock = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const recordAnchorMock = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 jest.resetModules();
 
@@ -26,6 +28,10 @@ await jest.unstable_mockModule('../src/modules/shipments/shipments.model.js', ()
 await jest.unstable_mockModule('../src/services/chain/factory.js', () => ({
   getChainAdapter: () => ({ anchorEvent: anchorEventMock }),
   getChainActorAddress: actorMock,
+}));
+
+await jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.repo.js', () => ({
+  shipmentChainIdRepository: { allocate: allocateMock, recordAnchor: recordAnchorMock },
 }));
 
 await jest.unstable_mockModule('../src/shared/logger/logger.js', () => ({
@@ -66,6 +72,40 @@ describe('processCreateShipmentOutbox (#997)', () => {
     anchorEventMock.mockReset();
     actorMock.mockReset();
     actorMock.mockReturnValue('GTEST');
+    allocateMock.mockReset();
+    allocateMock.mockResolvedValue({});
+    recordAnchorMock.mockReset();
+    recordAnchorMock.mockResolvedValue({});
+  });
+
+  it('persists the on-chain id mapping with anchor metadata after anchoring (#1002)', async () => {
+    leanMock.mockResolvedValue([row()]);
+    anchorEventMock.mockResolvedValue({ txHash: 'b'.repeat(64), ledger: 77, simulated: true });
+
+    await processCreateShipmentOutbox();
+
+    const lookup = expect.objectContaining({ shipmentId: shipmentId.toString() });
+    expect(allocateMock).toHaveBeenCalledWith(lookup);
+    expect(recordAnchorMock).toHaveBeenCalledWith(
+      lookup,
+      expect.objectContaining({ txHash: 'b'.repeat(64), ledger: 77 })
+    );
+  });
+
+  it('keeps the row anchored when the mapping write fails (no re-anchor)', async () => {
+    leanMock.mockResolvedValue([row()]);
+    anchorEventMock.mockResolvedValue({ txHash: 'c'.repeat(64), ledger: 5, simulated: true });
+    allocateMock.mockRejectedValue(new Error('mongo down'));
+
+    expect(await processCreateShipmentOutbox()).toBe(1);
+
+    expect(anchorEventMock).toHaveBeenCalledTimes(1);
+    expect(updateOneMock).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        $set: expect.objectContaining({ 'chainOutbox.status': 'anchored' }),
+      })
+    );
   });
 
   it('anchors a claimed row and records the u64 id as tx receipt + stellarTxHash', async () => {

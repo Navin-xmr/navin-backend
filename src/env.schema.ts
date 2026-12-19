@@ -25,6 +25,8 @@ const EnvShape = z.object({
     .trim()
     .regex(/^S[A-Z2-7]{20,}$/, 'STELLAR_SECRET_KEY must be a valid Stellar secret key')
     .optional(),
+  /** Minimum native balance (XLM) the signing account must hold at startup. */
+  SIGNER_MIN_BALANCE_XLM: z.coerce.number().nonnegative().default(5),
   STELLAR_WEBHOOK_SECRET: z
     .string()
     .trim()

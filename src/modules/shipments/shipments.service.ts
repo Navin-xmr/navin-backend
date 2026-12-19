@@ -44,6 +44,8 @@ import {
   invalidateShipmentEtaCache,
   type ShipmentEtaPayload,
 } from './shipmentsEta.cache.js';
+import { anchorShipmentStatus } from './shipmentStatusAnchor.js';
+import { buildShipmentChainBlock, type ShipmentChainBlock } from './shipmentChainBlock.js';
 import { isAuthorizedForShipment } from '../../infra/socket/shipmentRooms.js';
 import { UserRole } from '../../shared/constants/index.js';
 
@@ -326,7 +328,7 @@ export const getShipmentsService = async (params: {
 export const getShipmentByIdService = async (
   id: string,
   context?: { organizationId?: string; role?: string }
-): Promise<IShipment> => {
+): Promise<IShipment & { chain?: ShipmentChainBlock }> => {
   const shipment = await Shipment.findById(id).lean<IShipment>();
   if (!shipment) {
     throw new AppError(404, 'Shipment not found', ErrorCodes.SHIPMENT_NOT_FOUND);
@@ -346,7 +348,9 @@ export const getShipmentByIdService = async (
     }
   }
 
-  return shipment;
+  // #1002: `chain` is omitted while the shipment is still pending on-chain.
+  const chain = await buildShipmentChainBlock(id);
+  return chain ? { ...shipment, chain } : shipment;
 };
 
 export type ShipmentTimelineEventType =
@@ -602,6 +606,19 @@ export const updateShipmentStatusService = async (
 
   const previousStatus = shipment.status;
   let simulated: boolean | undefined;
+
+  // #1007: submit update_status BEFORE any write. A contract rejection
+  // (InvalidStatus, RateLimitExceeded, ...) throws here, so the DB is untouched.
+  const anchored = await anchorShipmentStatus({
+    shipmentId: id,
+    status,
+    previousStatus: previousStatus as ShipmentStatus,
+    chainStatus: shipment.chainStatus,
+    actor: actor?.userId,
+  });
+  if (anchored) {
+    shipment.chainStatus = anchored.chainStatus;
+  }
   shipment.status = status;
 
   const milestone = {

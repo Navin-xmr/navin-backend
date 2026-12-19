@@ -82,6 +82,8 @@ export interface IShipment {
   offChainMetadata?: Record<string, unknown>;
   stellarTokenId?: string;
   stellarTxHash?: string;
+  /** Last status confirmed on-chain by `update_status` (#1007); unset means `Created`. */
+  chainStatus?: string;
   /** P13-08 — anchor hash from the indexed `shipment_created` event. */
   chainDataHash?: string;
   /** #997 — pending_chain resolves to anchored once the worker submits create_shipment. */

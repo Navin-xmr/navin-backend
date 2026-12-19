@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import multer from 'multer';
 import { AppError, ErrorCodes } from './errors.js';
 import { logger } from '../logger/logger.js';
+import { redactDeep, redactSecrets } from '../security/redact.js';
 
 export function errorMiddleware(): ErrorRequestHandler {
   return (err, req, res, _next) => {
@@ -59,13 +60,13 @@ export function errorMiddleware(): ErrorRequestHandler {
       }
       return res.status(err.statusCode).json({
         success: false,
-        message: err.message,
+        message: redactSecrets(err.message),
         data: null,
         error: {
           code: err.code,
-          ...(err.details !== undefined && { details: err.details }),
+          ...(err.details !== undefined && { details: redactDeep(err.details) }),
         },
-        ...(isDev && { stack: err.stack }),
+        ...(isDev && { stack: err.stack && redactSecrets(err.stack) }),
       });
     }
 
