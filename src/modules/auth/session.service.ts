@@ -1,15 +1,16 @@
-import { SessionModel } from './session.model.js';
+import { SESSION_TTL_MS, SESSION_TTL_SECONDS, SessionModel } from './session.model.js';
 import { blockToken } from '../../infra/redis/tokenBlocklist.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import { logger } from '../../shared/logger/logger.js';
 
-const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days — matches auth.service TOKEN_TTL_SECONDS
+const TOKEN_TTL_SECONDS = SESSION_TTL_SECONDS;
 
 export interface CreateSessionParams {
   userId: string;
   jti: string;
   ip?: string;
   userAgent?: string;
+  expiresAt?: Date;
 }
 
 /**
@@ -19,11 +20,14 @@ export interface CreateSessionParams {
  */
 export async function createSession(params: CreateSessionParams): Promise<void> {
   try {
+    const now = new Date();
     await SessionModel.create({
       userId: params.userId,
       jti: params.jti,
       ip: params.ip,
       userAgent: params.userAgent,
+      lastUsedAt: now,
+      expiresAt: params.expiresAt ?? new Date(now.getTime() + SESSION_TTL_MS),
     });
   } catch (err) {
     // Non-fatal: session tracking is a side-effect. Log in production but
@@ -34,10 +38,26 @@ export async function createSession(params: CreateSessionParams): Promise<void> 
 }
 
 /**
- * Returns all active session records for a given user, ordered newest first.
+ * Updates `lastUsedAt` and slides `expiresAt` forward when a session is refreshed.
+ */
+export async function touchSession(jti: string, now: Date = new Date()): Promise<void> {
+  await SessionModel.updateOne(
+    { jti },
+    { $set: { lastUsedAt: now, expiresAt: new Date(now.getTime() + SESSION_TTL_MS) } }
+  );
+}
+
+/**
+ * Returns all active (non-expired) session records for a given user, ordered newest first.
  */
 export async function listSessions(userId: string) {
-  return SessionModel.find({ userId }).sort({ createdAt: -1 }).select('-__v').lean();
+  return SessionModel.find({
+    userId,
+    $or: [{ expiresAt: { $gt: new Date() } }, { expiresAt: { $exists: false } }],
+  })
+    .sort({ createdAt: -1 })
+    .select('-__v')
+    .lean();
 }
 
 /**
