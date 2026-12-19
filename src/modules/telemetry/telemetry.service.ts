@@ -159,7 +159,11 @@ export async function getTelemetryService(params: {
   if (cursor) query._id = { $lt: cursor };
   if (organizationId) {
     // Find shipments belonging to the user's organization and filter telemetry by those shipment IDs
-    const shipments = await Shipment.find({ organizationId }).select('_id').lean();
+    const shipments = await Shipment.find({
+      $or: [{ enterpriseId: organizationId }, { logisticsId: organizationId }],
+    })
+      .select('_id')
+      .lean();
     const shipmentIds = shipments.map((s: { _id: string }) => s._id);
     if (shipmentIds.length > 0) {
       query.shipmentId = { $in: shipmentIds };

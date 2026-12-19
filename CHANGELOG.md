@@ -142,6 +142,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Scoped anomaly statistics to shipments owned by the caller's organization via enterprise or logistics ownership.
 - Aligned request validation errors with `ERR_VALIDATION_FAILED` and returned field details inside `error`.
 - Added role restrictions and authenticated-organization scoping to payment and settlement reads and mutations.
 - The indexer no longer puts `milestoneEvent` in both `$setOnInsert` and `$set` of its `LedgerBlock` upsert; MongoDB rejects a path in two update operators, and the mocked tests could not see it (#1077).

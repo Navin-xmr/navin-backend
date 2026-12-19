@@ -1,5 +1,6 @@
+import { Types } from 'mongoose';
+import type { FilterQuery, PipelineStage } from 'mongoose';
 import { Anomaly } from './anomaly.model.js';
-import type { FilterQuery } from 'mongoose';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import { evaluateTelemetry } from '../../services/anomaly.service.js';
 import { paginateCursor } from '../../shared/utils/pagination.js';
@@ -152,6 +153,7 @@ export async function resolveAnomalyService(id: string, resolvedBy: string, note
 
 /**
  * Returns aggregated anomaly statistics for dashboard widgets.
+ * Organization-scoped results include shipments where the organization is the enterprise or logistics party.
  * Results are cached in Redis for 5 minutes.
  */
 export async function getAnomalyStatsService(organizationId?: string) {
@@ -170,26 +172,55 @@ export async function getAnomalyStatsService(organizationId?: string) {
     // cache read failure is non-fatal; proceed without cache
   }
 
-  const matchStage: Record<string, unknown> = { deletedAt: null };
+  const pipeline: PipelineStage[] = [{ $match: { deletedAt: null } }];
   if (organizationId) {
-    matchStage.organizationId = organizationId;
+    const organizationObjectId = new Types.ObjectId(organizationId);
+    pipeline.push(
+      {
+        $lookup: {
+          from: 'shipments',
+          let: { shipmentId: '$shipmentId' },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ['$_id', '$$shipmentId'] },
+                    { $eq: ['$deletedAt', null] },
+                    {
+                      $or: [
+                        { $eq: ['$enterpriseId', organizationObjectId] },
+                        { $eq: ['$logisticsId', organizationObjectId] },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+            { $project: { _id: 1 } },
+          ],
+          as: '_ownedShipment',
+        },
+      },
+      { $match: { _ownedShipment: { $ne: [] } } },
+      { $project: { _ownedShipment: 0 } }
+    );
   }
 
-  const [result] = await Anomaly.aggregate([
-    { $match: matchStage },
-    {
-      $facet: {
-        totalActive: [{ $match: { resolved: false } }, { $count: 'count' }],
-        totalAll: [{ $count: 'count' }],
-        resolved: [{ $match: { resolved: true } }, { $count: 'count' }],
-        bySeverity: [
-          { $match: { resolved: false } },
-          { $group: { _id: '$severity', count: { $sum: 1 } } },
-        ],
-        byType: [{ $match: { resolved: false } }, { $group: { _id: '$type', count: { $sum: 1 } } }],
-      },
+  pipeline.push({
+    $facet: {
+      totalActive: [{ $match: { resolved: false } }, { $count: 'count' }],
+      totalAll: [{ $count: 'count' }],
+      resolved: [{ $match: { resolved: true } }, { $count: 'count' }],
+      bySeverity: [
+        { $match: { resolved: false } },
+        { $group: { _id: '$severity', count: { $sum: 1 } } },
+      ],
+      byType: [{ $match: { resolved: false } }, { $group: { _id: '$type', count: { $sum: 1 } } }],
     },
-  ]);
+  });
+
+  const [result] = await Anomaly.aggregate(pipeline);
 
   const totalActive: number = result.totalActive[0]?.count ?? 0;
   const totalAll: number = result.totalAll[0]?.count ?? 0;

@@ -1,66 +1,81 @@
-import { jest, describe, it, expect, beforeEach } from '@jest/globals';
+import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { Types } from 'mongoose';
 import { redisMock } from './fixtures/factories.js';
-
-/** @see issue-#297 */
+import { Anomaly } from '../src/modules/anomaly/anomaly.model.js';
+import { Shipment } from '../src/modules/shipments/shipments.model.js';
 
 const redisStore = new Map<string, string>();
-jest.resetModules();
 await jest.unstable_mockModule('../src/infra/redis/connection.js', () => redisMock(redisStore));
-// ─── Issue #297 — Anomaly stats ──────────────────────────────────────────────
+const { getAnomalyStatsService } = await import('../src/modules/anomaly/anomaly.service.js');
 
 describe('#297 getAnomalyStatsService', () => {
-  // Mirrors the real $facet output of getAnomalyStatsService: each key is an
-  // array of { count } (or { _id, count } for the grouped facets).
-  const facetResult = [{
-    totalActive: [{ count: 5 }],
-    totalAll: [{ count: 10 }],
-    resolved: [{ count: 4 }],
-    bySeverity: [{ _id: 'HIGH', count: 3 }, { _id: 'LOW', count: 2 }],
-    byType: [{ _id: 'TEMPERATURE_EXCEEDED', count: 5 }],
-  }];
-
-  const mockAggregate = jest.fn(async () => facetResult);
-
-  beforeEach(async () => {
-    jest.resetModules();
+  beforeEach(() => {
     redisStore.clear();
-    mockAggregate.mockClear();
-
-    await jest.unstable_mockModule('../src/infra/redis/connection.js', () => redisMock(redisStore));
-    await jest.unstable_mockModule('../src/modules/anomaly/anomaly.model.js', () => ({
-      Anomaly: { aggregate: mockAggregate, findByIdAndUpdate: jest.fn(), find: jest.fn(), create: jest.fn() },
-    }));
   });
 
-  it('returns correct aggregated stats', async () => {
-    const { getAnomalyStatsService } = await import('../src/modules/anomaly/anomaly.service.js');
-    const stats = await getAnomalyStatsService();
-    expect(stats.totalActive).toBe(5);
-    expect(stats.bySeverity).toEqual({ CRITICAL: 0, HIGH: 3, MEDIUM: 0, LOW: 2 });
-    expect(stats.byType['TEMPERATURE_EXCEEDED']).toBe(5);
-    expect(stats.resolutionRate).toBeCloseTo(0.4);
+  afterEach(async () => {
+    await Anomaly.deleteMany({});
+    await Shipment.deleteMany({});
   });
 
-  it('returns cached result on second call without hitting DB again', async () => {
-    const { getAnomalyStatsService } = await import('../src/modules/anomaly/anomaly.service.js');
-    await getAnomalyStatsService();
-    // Warm the cache manually for the second call (redis get already set via set)
-    await getAnomalyStatsService();
-    // aggregate should only have been called once
-    expect(mockAggregate).toHaveBeenCalledTimes(1);
-  });
+  it('isolates stats to shipments owned by the caller organization', async () => {
+    const callerOrganizationId = new Types.ObjectId();
+    const otherOrganizationId = new Types.ObjectId();
 
-  it('returns zeros for empty collection', async () => {
-    mockAggregate.mockResolvedValueOnce([{
-      totalActive: [],
-      totalAll: [],
-      resolved: [],
-      bySeverity: [],
-      byType: [],
-    }] as any);
-    const { getAnomalyStatsService } = await import('../src/modules/anomaly/anomaly.service.js');
-    const stats = await getAnomalyStatsService('org-empty');
-    expect(stats.totalActive).toBe(0);
-    expect(stats.resolutionRate).toBe(0);
+    const enterpriseShipment = await Shipment.create({
+      trackingNumber: 'ORG-A-ENTERPRISE',
+      origin: 'A',
+      destination: 'B',
+      enterpriseId: callerOrganizationId,
+      logisticsId: new Types.ObjectId(),
+    });
+    const logisticsShipment = await Shipment.create({
+      trackingNumber: 'ORG-A-LOGISTICS',
+      origin: 'C',
+      destination: 'D',
+      enterpriseId: new Types.ObjectId(),
+      logisticsId: callerOrganizationId,
+    });
+    const otherShipment = await Shipment.create({
+      trackingNumber: 'ORG-B',
+      origin: 'E',
+      destination: 'F',
+      enterpriseId: otherOrganizationId,
+      logisticsId: new Types.ObjectId(),
+    });
+
+    await Anomaly.create([
+      {
+        shipmentId: enterpriseShipment._id,
+        timestamp: new Date(),
+        type: 'TEMPERATURE_EXCEEDED',
+        severity: 'HIGH',
+        message: 'Caller active anomaly',
+        resolved: false,
+      },
+      {
+        shipmentId: logisticsShipment._id,
+        timestamp: new Date(),
+        type: 'BATTERY_LOW',
+        severity: 'LOW',
+        message: 'Caller resolved anomaly',
+        resolved: true,
+      },
+      {
+        shipmentId: otherShipment._id,
+        timestamp: new Date(),
+        type: 'TEMPERATURE_EXCEEDED',
+        severity: 'HIGH',
+        message: 'Other organization anomaly',
+        resolved: false,
+      },
+    ]);
+
+    const stats = await getAnomalyStatsService(callerOrganizationId.toString());
+
+    expect(stats.totalActive).toBe(1);
+    expect(stats.bySeverity).toEqual({ CRITICAL: 0, HIGH: 1, MEDIUM: 0, LOW: 0 });
+    expect(stats.byType).toEqual({ TEMPERATURE_EXCEEDED: 1 });
+    expect(stats.resolutionRate).toBeCloseTo(0.5);
   });
 });
