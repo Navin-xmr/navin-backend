@@ -40,6 +40,52 @@ export interface PaymentsPage {
   nextCursor: string | null;
 }
 
+interface CompoundPaymentCursor {
+  f: 'amount' | 'status' | 'createdAt';
+  v: number | string;
+  id: string;
+}
+
+/** Encodes a compound keyset cursor `(sortField, _id)` as base64url JSON. */
+export function encodePaymentCursor(
+  sortBy: string,
+  row: Pick<IPayment, '_id' | 'amount' | 'status' | 'createdAt'>
+): string {
+  const id = row._id.toString();
+  if (sortBy === 'amount') {
+    const payload: CompoundPaymentCursor = { f: 'amount', v: row.amount, id };
+    return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  }
+  if (sortBy === 'status') {
+    const payload: CompoundPaymentCursor = { f: 'status', v: row.status, id };
+    return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  }
+  return id;
+}
+
+/** Decodes a compound keyset cursor if valid; returns null for plain ObjectId cursors. */
+export function decodePaymentCursor(cursor: string): CompoundPaymentCursor | null {
+  if (Types.ObjectId.isValid(cursor) && /^[0-9a-fA-F]{24}$/.test(cursor)) {
+    return null;
+  }
+  try {
+    const decoded = JSON.parse(
+      Buffer.from(cursor, 'base64url').toString('utf8')
+    ) as Partial<CompoundPaymentCursor>;
+    if (
+      (decoded.f === 'amount' || decoded.f === 'status' || decoded.f === 'createdAt') &&
+      decoded.v !== undefined &&
+      typeof decoded.id === 'string' &&
+      Types.ObjectId.isValid(decoded.id)
+    ) {
+      return decoded as CompoundPaymentCursor;
+    }
+  } catch {
+    // Fall through to null for invalid tokens.
+  }
+  return null;
+}
+
 export async function getPaymentsByOrganization(
   organizationId: string,
   filters?: {
@@ -65,7 +111,7 @@ export async function getPaymentsByOrganization(
     query.shipmentId = new Types.ObjectId(filters.shipmentId);
   }
 
-  // Build sort object
+  // Build sort object with deterministic _id tie-breaker
   const sortBy = filters?.sortBy ?? 'createdAt';
   const sortOrder = filters?.sortOrder === 'asc' ? 1 : -1;
   const sort: Record<string, 1 | -1> = { [sortBy]: sortOrder, _id: sortOrder };
@@ -90,9 +136,22 @@ export async function getPaymentsByOrganization(
       nextCursor: null,
     };
   } else {
-    // Cursor-based pagination
+    // Cursor-based pagination with compound keyset support for amount/status sorts
     if (filters?.cursor) {
-      query._id = { $lt: new Types.ObjectId(filters.cursor) };
+      const cmp = sortOrder === 1 ? '$gt' : '$lt';
+      const compound = decodePaymentCursor(filters.cursor);
+      if (compound && compound.f === sortBy) {
+        const cursorValue =
+          compound.f === 'createdAt' && typeof compound.v === 'string'
+            ? new Date(compound.v)
+            : compound.v;
+        query.$or = [
+          { [sortBy]: { [cmp]: cursorValue } },
+          { [sortBy]: cursorValue, _id: { [cmp]: new Types.ObjectId(compound.id) } },
+        ];
+      } else if (Types.ObjectId.isValid(filters.cursor)) {
+        query._id = { [cmp]: new Types.ObjectId(filters.cursor) };
+      }
     }
 
     data = await PaymentModel.find(query)
@@ -107,7 +166,7 @@ export async function getPaymentsByOrganization(
       data,
       total,
       hasMore,
-      nextCursor: hasMore ? data[data.length - 1]._id.toString() : null,
+      nextCursor: hasMore ? encodePaymentCursor(sortBy, data[data.length - 1]) : null,
     };
   }
 }
