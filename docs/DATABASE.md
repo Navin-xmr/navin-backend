@@ -90,6 +90,7 @@ Schema migrations are handled by [migrate-mongo](https://www.npmjs.com/package/m
 | `20260927000000-add-ledger-datahash-index.js` | Sparse index on `ledgerblocks.dataHash` for fast lookup and deduplication by committed payload SHA-256. |
 | `20260927000001-ledger-canonical-milestone-event.js` | Unifies `eventType`/`milestoneEvent` fields on `ledgerblocks`. |
 | `20261124000000-add-ledger-idempotency-key-index.js` | Unique partial index on `ledgerblocks.idempotencyKey` enforcing database-layer deduplication (P13-02). |
+| `20261219000000-backfill-ledger-contract-schema.js` | Marks rows without a schema version as legacy v1; fills missing `contractId` only from configured `ESCROW_CONTRACT_ID`. The configured ID must represent the historical deployment for these rows; otherwise leave it unset. Rollback removes only migration-marked values. |
 
 ---
 

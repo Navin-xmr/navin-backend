@@ -10,11 +10,26 @@ import {
 import { AppError, ErrorCodes } from '../shared/http/errors.js';
 import { startMetricsServer } from '../infra/metrics/metricsServer.js';
 import { logger } from '../shared/logger/logger.js';
+import { Shipment } from '../modules/shipments/shipments.model.js';
+import { LedgerBlock } from '../modules/ledger/ledger.model.js';
+import { createLedgerBlockService } from '../modules/ledger/ledger.service.js';
+import { MilestoneEvent } from '../shared/types/shipment.js';
+import { generateDataHash } from '../shared/utils/crypto.js';
 
 interface AnchorTelemetryJob {
   telemetryId: string;
   shipmentId: string;
   dataHash: string;
+}
+
+interface AnchorProofJob {
+  shipmentId: string;
+  dataHash: string;
+  canonicalPayload: Record<string, unknown>;
+}
+
+function isAnchorProofJob(data: AnchorTelemetryJob | AnchorProofJob): data is AnchorProofJob {
+  return 'canonicalPayload' in data && typeof data.canonicalPayload === 'object';
 }
 
 /** Serializes an error to log-safe primitives only — never the raw object or stack,
@@ -31,7 +46,70 @@ function safeError(err: unknown): { message: string; code?: string } {
   return { message: String(err) };
 }
 
-async function processStellarAnchor(job: Job<AnchorTelemetryJob>) {
+async function processStellarAnchor(job: Job<AnchorTelemetryJob | AnchorProofJob>) {
+  if (isAnchorProofJob(job.data)) {
+    const { shipmentId, dataHash, canonicalPayload } = job.data;
+    if (generateDataHash(canonicalPayload) !== dataHash) {
+      throw new AppError(
+        422,
+        'Proof payload hash does not match dataHash',
+        ErrorCodes.CHAIN_INVALID_HASH
+      );
+    }
+    const shipment = await Shipment.findById(shipmentId).lean();
+    const uploadedProof = shipment?.deliveryProof;
+    if (!shipment || !uploadedProof || uploadedProof.dataHash !== dataHash) {
+      throw new AppError(404, 'Pending proof anchor no longer exists', ErrorCodes.SHIPMENT_NOT_FOUND);
+    }
+
+    let receipt =
+      uploadedProof.txHash && typeof uploadedProof.ledger === 'number'
+        ? { txHash: uploadedProof.txHash, ledger: uploadedProof.ledger }
+        : undefined;
+    if (!receipt) {
+      receipt = await getChainAdapter().anchorEvent(
+        {
+          shipment_id: shipmentId,
+          data_hash: dataHash,
+          actor: getChainActorAddress(),
+        },
+        {
+          eventType: `proof_${dataHash}`,
+          eventCounter: 0,
+        }
+      );
+      await Shipment.updateOne(
+        { _id: shipmentId, 'deliveryProof.dataHash': dataHash },
+        {
+          $set: {
+            'deliveryProof.txHash': receipt.txHash,
+            'deliveryProof.ledger': receipt.ledger,
+            'deliveryProof.anchorStatus': 'anchored',
+          },
+        }
+      );
+    }
+
+    const existingBlock = await LedgerBlock.findOne({
+      transactionHash: receipt.txHash,
+      dataHash,
+      milestoneEvent: MilestoneEvent.PROOF_SUBMITTED,
+    }).lean();
+    if (!existingBlock) {
+      await createLedgerBlockService({
+        shipmentId,
+        shipmentReference: shipment.trackingNumber,
+        milestoneEvent: MilestoneEvent.PROOF_SUBMITTED,
+        transactionHash: receipt.txHash,
+        ledger: receipt.ledger,
+        dataHash,
+        canonicalPayload,
+        metadata: { proofUrl: uploadedProof.url },
+      });
+    }
+    return { success: true, txHash: receipt.txHash, ledger: receipt.ledger };
+  }
+
   const { telemetryId, shipmentId, dataHash } = job.data;
 
   logger.info({ jobId: job.id, telemetryId }, 'Processing stellar anchor job');
@@ -74,13 +152,17 @@ async function startWorker() {
   logger.info('Stellar worker connected to MongoDB');
 
   // Create BullMQ worker
-  const worker = new Worker<AnchorTelemetryJob>('transaction_queue', processStellarAnchor, {
-    connection: {
-      host: new URL(config.redisUrl).hostname,
-      port: parseInt(new URL(config.redisUrl).port || '6379'),
-    },
-    concurrency: 5, // Safe: the adapter serializes submissions per signing account
-  });
+  const worker = new Worker<AnchorTelemetryJob | AnchorProofJob>(
+    'transaction_queue',
+    processStellarAnchor,
+    {
+      connection: {
+        host: new URL(config.redisUrl).hostname,
+        port: parseInt(new URL(config.redisUrl).port || '6379'),
+      },
+      concurrency: 5, // Safe: the adapter serializes submissions per signing account
+    }
+  );
 
   worker.on('completed', job => {
     logger.info({ jobId: job.id }, 'Stellar worker job completed');

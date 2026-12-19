@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Shipment } from './shipments.model.js';
 import type { FilterQuery, SortOrder } from 'mongoose';
 import { getChainAdapter, getChainActorAddress } from '../../services/chain/factory.js';
@@ -35,6 +35,7 @@ import {
   ALLOWED_TRANSITIONS,
 } from '../../shared/constants/shipmentStateMachine.js';
 import { createLedgerBlockService } from '../ledger/ledger.service.js';
+import { pushStellarProofAnchorJob } from '../../infra/redis/queue.js';
 import type { BulkStatusUpdateInput } from './shipments.validation.js';
 
 import { offsetSkip } from '../../shared/utils/pagination.js';
@@ -955,6 +956,8 @@ export const uploadShipmentProofService = async (
   proof: { recipientSignatureName?: string; notes?: string; actorUserId?: string }
 ) => {
   let proofUrl: string;
+  const uploadedAt = new Date();
+  const fileHash = createHash('sha256').update(file.buffer).digest('hex');
 
   try {
     const key = generateProofKey(id, file.originalname);
@@ -970,6 +973,17 @@ export const uploadShipmentProofService = async (
     );
   }
 
+  const canonicalPayload = buildCanonicalShipmentPayload({
+    shipmentId: id,
+    event: MilestoneEvent.PROOF_SUBMITTED,
+    actor: proof.actorUserId,
+    timestamp: uploadedAt,
+    metadata: {
+      fileHash,
+      recipientSignatureName: proof.recipientSignatureName,
+    },
+  });
+  const dataHash = generateDataHash(canonicalPayload);
   const shipment = await Shipment.findByIdAndUpdate(
     id,
     {
@@ -977,7 +991,10 @@ export const uploadShipmentProofService = async (
         url: proofUrl,
         recipientSignatureName: proof.recipientSignatureName,
         notes: proof.notes,
-        uploadedAt: new Date(),
+        uploadedAt,
+        canonicalPayload,
+        dataHash,
+        anchorStatus: 'pending',
       },
     },
     { new: true }
@@ -987,34 +1004,14 @@ export const uploadShipmentProofService = async (
     throw new AppError(404, 'Shipment not found', ErrorCodes.SHIPMENT_NOT_FOUND);
   }
 
-  // Write PROOF_SUBMITTED ledger block
   try {
-    const canonical = buildCanonicalShipmentPayload({
-      shipmentId: id,
-      event: MilestoneEvent.PROOF_SUBMITTED,
-      actor: proof.actorUserId,
-      timestamp: new Date(),
-      metadata: {
-        proofUrl,
-        recipientSignatureName: proof.recipientSignatureName,
-      },
-    });
-    await createLedgerBlockService({
-      shipmentId: id,
-      milestoneEvent: MilestoneEvent.PROOF_SUBMITTED,
-      shipmentReference: shipment?.trackingNumber,
-      transactionHash: shipment?.stellarTxHash ?? undefined,
-      dataHash: generateDataHash(canonical),
-      canonicalPayload: canonical,
-      metadata: {
-        proofUrl,
-        recipientSignatureName: proof.recipientSignatureName,
-      },
-    });
-  } catch (ledgerErr) {
-    logger.warn(
-      { err: ledgerErr, shipmentId: id },
-      'Failed to create ledger block for proof upload'
+    await pushStellarProofAnchorJob({ shipmentId: id, dataHash, canonicalPayload });
+  } catch (error) {
+    logger.error({ err: error, shipmentId: id, dataHash }, 'Failed to queue proof anchor');
+    throw new AppError(
+      503,
+      'Proof was stored, but its chain anchor could not be queued.',
+      ErrorCodes.CHAIN_UNKNOWN
     );
   }
 

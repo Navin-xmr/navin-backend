@@ -74,6 +74,11 @@ const ShipmentSchema = new Schema(
       recipientSignatureName: { type: String },
       notes: { type: String },
       uploadedAt: { type: Date },
+      canonicalPayload: { type: Schema.Types.Mixed },
+      dataHash: { type: String },
+      txHash: { type: String },
+      ledger: { type: Number },
+      anchorStatus: { type: String, enum: ['pending', 'anchored'] },
     },
     documents: {
       type: [
