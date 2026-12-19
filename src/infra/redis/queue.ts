@@ -1,5 +1,4 @@
 import { Queue } from 'bullmq';
-import { config } from '../../config/index.js';
 import { getBullMQConnection } from './connection.js';
 import type {
   ChainWebhookDeadLetterData,
@@ -40,10 +39,7 @@ export function getTransactionQueue(): TransactionQueueLike {
       return transactionQueue;
     }
     transactionQueue = new Queue('transaction_queue', {
-      connection: {
-        host: new URL(config.redisUrl).hostname,
-        port: parseInt(new URL(config.redisUrl).port || '6379'),
-      },
+      connection: getBullMQConnection(),
     }) as TransactionQueueLike;
   }
   return transactionQueue;
@@ -78,10 +74,7 @@ export function getChainWebhookQueue(): ChainWebhookQueueLike {
       return chainWebhookQueue;
     }
     chainWebhookQueue = new Queue<ChainWebhookJobData>('chain_webhook_queue', {
-      connection: {
-        host: new URL(config.redisUrl).hostname,
-        port: parseInt(new URL(config.redisUrl).port || '6379'),
-      },
+      connection: getBullMQConnection(),
     });
   }
   return chainWebhookQueue;
@@ -101,10 +94,7 @@ function getChainWebhookDeadLetterQueue(): ChainWebhookDeadLetterQueueLike {
     chainWebhookDeadLetterQueue = new Queue<ChainWebhookDeadLetterData>(
       'chain_webhook_dead_letter_queue',
       {
-        connection: {
-          host: new URL(config.redisUrl).hostname,
-          port: parseInt(new URL(config.redisUrl).port || '6379'),
-        },
+        connection: getBullMQConnection(),
       }
     );
   }

@@ -167,9 +167,15 @@ const createRateLimitHandler = (message: string) => (req: Request, res: Response
 
 const standardWindowMs = isDev ? 60 * 1000 : 15 * 60 * 1000;
 
+/**
+ * Default limiter. Mount it after the path-specific limiters: `req.rateLimit` is set
+ * once one of them has counted the request, and counting it again here would raise
+ * ERR_ERL_DOUBLE_COUNT.
+ */
 export const standardLimiter = rateLimit({
   windowMs: standardWindowMs,
   limit: 100,
+  skip: (req: Request) => (req as Request & { rateLimit?: unknown }).rateLimit !== undefined,
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisRateLimitStore(standardWindowMs, 'rl:standard:'),

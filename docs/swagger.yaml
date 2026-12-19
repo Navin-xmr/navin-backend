@@ -741,8 +741,8 @@ paths:
       summary: Send an SMS OTP to a phone number
       description: >
         Generates a 6-digit OTP, stores its hash in Redis (5-minute TTL) and
-        delivers it via Twilio (production) or logs it (dev/test). Rate limited
-        to 5 requests per 15 minutes per IP.
+        delivers it via Twilio in production (no SMS is sent in dev/test, and the
+        code is never logged). Rate limited to 5 requests per 15 minutes per IP.
       security:
         - bearerAuth: []
       requestBody:
@@ -805,6 +805,12 @@ paths:
                   data:
                     type: string
                     nullable: true
+        '503':
+          description: SMS provider is not configured or failed to send
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/notifications/phone/verify-otp:
     post:
       operationId: notifications_post_notifications_phone_verify_otp
@@ -6828,6 +6834,12 @@ paths:
           description: Forbidden - insufficient role
         '400':
           description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Payment or its linked shipment not found
           content:
             application/json:
               schema:

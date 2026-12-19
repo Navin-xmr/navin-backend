@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { asyncHandler } from '../../shared/http/asyncHandler.js';
 import { validateRequest } from '../../shared/validation/validate.js';
 import { requireAuth } from '../../shared/middleware/requireAuth.js';
-import { otpLimiter } from '../../shared/middleware/rateLimiter.js';
 import {
   getNotificationsController,
   markNotificationReadController,
@@ -58,17 +57,15 @@ notificationsRouter.patch(
   asyncHandler(updateNotificationPreferenceController)
 );
 
-// SMS OTP verification (rate-limited)
+// SMS OTP verification (rate-limited in app.ts via otpLimiter)
 notificationsRouter.post(
   '/phone/send-otp',
-  otpLimiter,
   validateRequest({ body: SendOtpBodySchema }),
   asyncHandler(sendOtpController)
 );
 
 notificationsRouter.post(
   '/phone/verify-otp',
-  otpLimiter,
   validateRequest({ body: VerifyOtpBodySchema }),
   asyncHandler(verifyOtpController)
 );

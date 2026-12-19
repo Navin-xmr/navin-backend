@@ -7,11 +7,14 @@
  *   - Controller: correct response envelope
  *   - Cache: read/write/invalidate round-trip
  *   - 401/403: handled by requireAuth/requireRole middleware (covered elsewhere)
- *   - 404: not applicable — chain reads return simulated data, never 404
+ *   - 404: settlement record when the payment or its shipment is missing
  */
 
 import { describe, expect, it, jest, beforeEach } from '@jest/globals';
-import { resetChainAdapter } from '../src/services/chain/factory.js';
+import { Types } from 'mongoose';
+import { getChainAdapter, resetChainAdapter } from '../src/services/chain/factory.js';
+import { PaymentModel } from '../src/modules/payments/payments.model.js';
+import { Shipment } from '../src/modules/shipments/shipments.model.js';
 
 import * as ledgerService from '../src/modules/ledger/ledger.service.js';
 import type { Request, Response } from 'express';
@@ -21,6 +24,14 @@ import {
   getSettlementRecordController,
   getContractVersionController,
 } from '../src/modules/ledger/ledger.controller.js';
+
+const paymentId = new Types.ObjectId().toString();
+const shipmentId = new Types.ObjectId();
+
+function stubSettlement(payment: unknown, shipment: unknown) {
+  jest.spyOn(PaymentModel, 'findOne').mockReturnValue({ lean: async () => payment } as never);
+  jest.spyOn(Shipment, 'exists').mockResolvedValue(shipment as never);
+}
 
 function makeRes() {
   const json = jest.fn();
@@ -51,13 +62,37 @@ describe('chain read services (P14-12)', () => {
   });
 
   describe('getSettlementRecordService', () => {
-    it('200 — combines escrow balance and shipment status', async () => {
-      const result = await ledgerService.getSettlementRecordService('pay-1');
+    it('200 — reads chain status by the payment shipmentId, not paymentId', async () => {
+      stubSettlement({ _id: paymentId, shipmentId }, { _id: shipmentId });
+      const adapter = getChainAdapter();
+      const readStatus = jest.spyOn(adapter, 'readShipmentStatus' as never);
 
+      const result = await ledgerService.getSettlementRecordService(paymentId, adapter);
+
+      expect(readStatus).toHaveBeenCalledTimes(1);
+      expect(readStatus).toHaveBeenCalledWith({ shipment_id: shipmentId.toString() });
       expect(result).toEqual({
-        paymentId: 'pay-1',
+        paymentId,
         escrowBalance: { balance: '0', simulated: true },
         shipmentStatus: { status: 'UNKNOWN', simulated: true },
+      });
+    });
+
+    it('404 — payment not found', async () => {
+      stubSettlement(null, null);
+
+      await expect(ledgerService.getSettlementRecordService(paymentId)).rejects.toMatchObject({
+        statusCode: 404,
+        code: 'ERR_PAYMENT_NOT_FOUND',
+      });
+    });
+
+    it('404 — linked shipment not found', async () => {
+      stubSettlement({ _id: paymentId, shipmentId }, null);
+
+      await expect(ledgerService.getSettlementRecordService(paymentId)).rejects.toMatchObject({
+        statusCode: 404,
+        code: 'ERR_SHIPMENT_NOT_FOUND',
       });
     });
   });
@@ -115,7 +150,8 @@ describe('chain read controllers (P14-12)', () => {
 
   describe('getSettlementRecordController', () => {
     it('200 — returns settlement record envelope', async () => {
-      const req = { params: { paymentId: 'pay-1' } } as unknown as Request;
+      stubSettlement({ _id: paymentId, shipmentId }, { _id: shipmentId });
+      const req = { params: { paymentId } } as unknown as Request;
       const { res, status, json } = makeRes();
 
       await getSettlementRecordController(req, res, jest.fn() as never);
@@ -125,7 +161,7 @@ describe('chain read controllers (P14-12)', () => {
         expect.objectContaining({
           success: true,
           message: 'Settlement record retrieved',
-          data: expect.objectContaining({ paymentId: 'pay-1' }),
+          data: expect.objectContaining({ paymentId }),
         })
       );
     });

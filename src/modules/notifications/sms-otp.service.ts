@@ -19,14 +19,35 @@ function buildOtpRedisKey(userId: string, phone: string): string {
   return `otp:${userId}:${phone}`;
 }
 
+/** Keeps only the last 4 digits so logs never carry a full phone number. */
+function maskPhone(phone: string): string {
+  return `***${phone.slice(-4)}`;
+}
+
 /**
- * Sends an OTP to the user's phone via Twilio (or mock in dev).
+ * Sends an OTP to the user's phone via Twilio in production. Outside production
+ * nothing is delivered. The plaintext code is never logged in any environment.
  * Stores the hashed OTP in Redis with a 5-minute TTL.
  * @param {string} userId - User ObjectId.
  * @param {string} phone - Phone number.
- * @throws {AppError} When SMS sending fails or rate limits exceeded.
+ * @throws {AppError} When the SMS provider is not configured in production,
+ * SMS sending fails, or rate limits are exceeded.
  */
 export async function sendOtpService(userId: string, phone: string): Promise<void> {
+  const { TWILIO_SID: sid, TWILIO_TOKEN: token, TWILIO_FROM: from } = env;
+  const twilioConfig = sid && token && from ? { sid, token, from } : null;
+  const isProduction = env.NODE_ENV === 'production';
+
+  // Fail before storing an OTP that could never be delivered.
+  if (isProduction && !twilioConfig) {
+    logger.error({ userId }, 'SMS provider is not configured');
+    throw new AppError(
+      503,
+      'SMS provider is not configured',
+      ErrorCodes.NOTIFICATIONS_SMS_NOT_CONFIGURED
+    );
+  }
+
   const redis = getRedisClient();
   const otpKey = buildOtpRedisKey(userId, phone);
 
@@ -45,22 +66,27 @@ export async function sendOtpService(userId: string, phone: string): Promise<voi
 
   await redis.setex(otpKey, OTP_TTL_SECONDS, hashedOtp);
 
-  if (env.NODE_ENV === 'production' && env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM) {
+  if (isProduction && twilioConfig) {
     try {
       // In production, use Twilio to send SMS
       // Import dynamically to avoid requiring Twilio in dev
       const twilio = await import('twilio');
-      const client = twilio.default(env.TWILIO_SID, env.TWILIO_TOKEN);
+      const client = twilio.default(twilioConfig.sid, twilioConfig.token);
 
       await client.messages.create({
         body: `Your Navin verification code is: ${otp}. Valid for 5 minutes.`,
-        from: env.TWILIO_FROM,
+        from: twilioConfig.from,
         to: phone,
       });
 
-      logger.info({ userId, phone }, 'OTP sent via Twilio');
+      logger.info({ userId, phone: maskPhone(phone) }, 'OTP sent via Twilio');
     } catch (error) {
-      logger.error({ error, userId, phone }, 'Failed to send OTP via Twilio');
+      // Never log the raw error: it can embed the request body (OTP) and phone number.
+      const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
+      logger.error(
+        { code, status, userId, phone: maskPhone(phone) },
+        'Failed to send OTP via Twilio'
+      );
       throw new AppError(
         503,
         'Failed to send OTP. Please try again later.',
@@ -68,8 +94,7 @@ export async function sendOtpService(userId: string, phone: string): Promise<voi
       );
     }
   } else {
-    // In dev/test, log the OTP
-    logger.info({ userId, phone, otp }, 'OTP generated (dev mode)');
+    logger.info({ userId, phone: maskPhone(phone) }, 'OTP generated; SMS delivery skipped');
   }
 }
 
@@ -113,7 +138,7 @@ export async function verifyOtpService(
   // Delete OTP from Redis
   await redis.del(otpKey);
 
-  logger.info({ userId, phone }, 'Phone verified successfully');
+  logger.info({ userId, phone: maskPhone(phone) }, 'Phone verified successfully');
 
   return user;
 }

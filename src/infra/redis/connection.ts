@@ -1,4 +1,4 @@
-import { Redis } from 'ioredis';
+import { Redis, type RedisOptions } from 'ioredis';
 import { config } from '../../config/index.js';
 import { logger } from '../../shared/logger/logger.js';
 
@@ -264,16 +264,32 @@ export function getRedisConnection(): RedisCompatible {
   return getRedisClient();
 }
 
+export type BullMQConnectionOptions = { host: string; port: number } & Pick<
+  RedisOptions,
+  'username' | 'password' | 'db' | 'tls'
+>;
+
+/** Parses a redis:// or rediss:// URL into connection options, keeping auth, db and TLS. */
+export function parseRedisUrl(redisUrl: string): BullMQConnectionOptions {
+  const url = new URL(redisUrl);
+  const db = url.pathname.slice(1);
+
+  return {
+    host: url.hostname.replace(/^\[|\]$/g, '') || '127.0.0.1', // unwrap IPv6 literals
+    port: url.port ? Number(url.port) : 6379,
+    ...(url.username && { username: decodeURIComponent(url.username) }),
+    ...(url.password && { password: decodeURIComponent(url.password) }),
+    ...(/^\d+$/.test(db) && { db: Number(db) }),
+    ...(url.protocol === 'rediss:' && { tls: {} }),
+  };
+}
+
 /** Returns connection details suitable for BullMQ Worker/Queue constructors. */
-export function getBullMQConnection(): { host: string; port: number } {
+export function getBullMQConnection(): BullMQConnectionOptions {
   if (isTestEnv()) {
     return { host: 'localhost', port: 6379 };
   }
-  const client = getRedisClient();
-  return {
-    host: client.options.host ?? '127.0.0.1',
-    port: client.options.port ?? 6379,
-  };
+  return parseRedisUrl(config.redisUrl);
 }
 
 /** True once a client (real or in-memory) has been created in this process. */

@@ -63,7 +63,8 @@ export function buildApp() {
     app.use(morgan('dev'));
   }
 
-  app.use(standardLimiter);
+  // Path-specific limiters run first; standardLimiter skips any request they already
+  // counted, so each request is counted once (no ERR_ERL_DOUBLE_COUNT).
   app.use('/api/auth/login', loginLimiter);
   app.use('/api/auth/signup', strictLimiter);
   app.use('/api/auth/forgot-password', otpLimiter);
@@ -72,6 +73,9 @@ export function buildApp() {
   app.use('/api/auth/2fa/backup-codes/regenerate', strictLimiter);
   // Stricter limiter for public tracking endpoint
   app.use('/api/public/tracking', strictLimiter);
+  app.use('/api/notifications/phone/send-otp', otpLimiter);
+  app.use('/api/notifications/phone/verify-otp', otpLimiter);
+  app.use(standardLimiter);
 
   // Per AGENTS.md §3 every route needs `requireAuth` or a `// PUBLIC: <reason>`
   // marker. Routers mounted with a `PUBLIC:` comment below are NOT JWT-guarded at

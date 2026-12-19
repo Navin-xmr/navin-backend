@@ -6,6 +6,7 @@ import { logger } from '../../shared/logger/logger.js';
 import { createLedgerBlockService } from '../ledger/ledger.service.js';
 import { MilestoneEvent } from '../../shared/types/shipment.js';
 import { PaymentModel } from '../payments/payments.model.js';
+import { buildCanonicalShipmentPayload, generateDataHash } from '../../shared/utils/crypto.js';
 
 /**
  * Handles incoming Stellar proof-of-delivery webhook events.
@@ -14,14 +15,14 @@ import { PaymentModel } from '../payments/payments.model.js';
  * @throws {AppError} When the webhook event type is unknown or processing fails.
  */
 export async function handleStellarWebhookEvent(payload: StellarWebhookPayload) {
-  const { type, paymentId, transactionHash } = payload;
+  const { type, paymentId, transactionHash, timestamp } = payload;
 
   logger.info({ type, paymentId }, 'Stellar webhook event received');
 
   try {
     switch (type) {
       case 'release':
-        return await handleReleaseEvent(paymentId, transactionHash);
+        return await handleReleaseEvent(paymentId, transactionHash, timestamp);
       case 'escrow':
         return await handleEscrowEvent(paymentId, transactionHash);
       case 'failed':
@@ -35,7 +36,7 @@ export async function handleStellarWebhookEvent(payload: StellarWebhookPayload) 
   }
 }
 
-async function handleReleaseEvent(paymentId: string, transactionHash: string) {
+async function handleReleaseEvent(paymentId: string, transactionHash: string, timestamp: string) {
   await paymentsService.updatePaymentStatusService(paymentId, {
     status: PaymentStatus.RELEASED,
     stellarTxHash: transactionHash,
@@ -45,10 +46,19 @@ async function handleReleaseEvent(paymentId: string, transactionHash: string) {
   try {
     const payment = await PaymentModel.findById(paymentId).lean();
     if (payment) {
+      const shipmentId = payment.shipmentId.toString();
+      const canonical = buildCanonicalShipmentPayload({
+        shipmentId,
+        event: MilestoneEvent.SETTLEMENT_COMPLETED,
+        timestamp,
+        metadata: { paymentId },
+      });
       await createLedgerBlockService({
-        shipmentId: payment.shipmentId.toString(),
-        eventType: MilestoneEvent.SETTLEMENT_COMPLETED,
+        shipmentId,
+        milestoneEvent: MilestoneEvent.SETTLEMENT_COMPLETED,
         transactionHash,
+        dataHash: generateDataHash(canonical),
+        canonicalPayload: canonical,
         metadata: { paymentId },
       });
     }
