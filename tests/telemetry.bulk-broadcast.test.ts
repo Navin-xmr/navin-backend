@@ -34,7 +34,8 @@ type SyntheticTelemetryDoc = {
   stellarTxHash: string | undefined;
 };
 
-type TelemetryCreateInput = {
+type TelemetryDocInput = {
+  sensorId?: string;
   shipmentId: string;
   temperature: number;
   humidity: number;
@@ -42,12 +43,15 @@ type TelemetryCreateInput = {
   longitude: number;
   batteryLevel: number;
   timestamp: Date;
-  sensorId?: string;
+  dataHash: string;
+  anchorStatus: string;
+  rawPayload: unknown;
 };
 
-// ─── Shared synthetic Telemetry.create factory ───────────────────────────────
-// Returns a document whose timestamp is a real Date (service calls .toISOString())
-function makeSyntheticTelemetryDoc(doc: TelemetryCreateInput, id: string): SyntheticTelemetryDoc {
+// ─── Shared synthetic insertMany factory ─────────────────────────────────────
+// insertMany receives the docs array and returns an array of Mongoose-like docs
+// whose timestamp is a real Date (service calls .toISOString()).
+function makeSyntheticTelemetryDoc(doc: TelemetryDocInput, id: string): SyntheticTelemetryDoc {
   return {
     _id: { toString: () => id },
     shipmentId: { toString: () => doc.shipmentId },
@@ -62,6 +66,15 @@ function makeSyntheticTelemetryDoc(doc: TelemetryCreateInput, id: string): Synth
     anchorStatus: 'PENDING_ANCHOR' as const,
     stellarTxHash: undefined,
   };
+}
+
+function makeInsertManyMock() {
+  let callCount = 0;
+  const fn = jest.fn<(docs: TelemetryDocInput[]) => Promise<SyntheticTelemetryDoc[]>>();
+  fn.mockImplementation(docs =>
+    Promise.resolve(docs.map(doc => makeSyntheticTelemetryDoc(doc, `telemetry-id-${++callCount}`)))
+  );
+  return { fn, reset: () => { callCount = 0; fn.mockClear(); fn.mockImplementation(docs => Promise.resolve(docs.map(doc => makeSyntheticTelemetryDoc(doc, `telemetry-id-${++callCount}`)))); } };
 }
 
 /**
@@ -94,19 +107,14 @@ describe('POST /api/telemetry/bulk — Socket.io broadcast (example-based)', () 
 
   // Stable mock references — factory closures always capture the same objects
   const mockEmitTelemetryUpdate = telemetryEmitterMock();
-  const mockTelemetryCreate =
-    jest.fn<(doc: TelemetryCreateInput) => Promise<SyntheticTelemetryDoc>>();
+  const insertManyMock = makeInsertManyMock();
 
   let app: Application;
 
   beforeEach(async () => {
     jest.resetModules();
     jest.clearAllMocks();
-
-    let createCallCount = 0;
-    mockTelemetryCreate.mockImplementation(doc =>
-      Promise.resolve(makeSyntheticTelemetryDoc(doc, `telemetry-id-${++createCallCount}`))
-    );
+    insertManyMock.reset();
 
     // The shared factory also supplies the emitters imported by payments.
     await jest.unstable_mockModule(socketIoPath, () =>
@@ -123,7 +131,10 @@ describe('POST /api/telemetry/bulk — Socket.io broadcast (example-based)', () 
     }));
 
     await jest.unstable_mockModule('../src/modules/telemetry/telemetry.model.js', () => ({
-      Telemetry: { create: mockTelemetryCreate },
+      Telemetry: {
+        create: jest.fn(),
+        insertMany: insertManyMock.fn,
+      },
       TelemetryAnchorStatus: {
         PENDING_ANCHOR: 'PENDING_ANCHOR',
         ANCHORED: 'ANCHORED',
@@ -133,7 +144,7 @@ describe('POST /api/telemetry/bulk — Socket.io broadcast (example-based)', () 
 
     await jest.unstable_mockModule('../src/modules/shipments/shipments.model.js', () => ({
       Shipment: {
-        find: jest.fn(),
+        find: jest.fn().mockResolvedValue([]),
         findOne: jest.fn(),
         findById: jest.fn(),
         findByIdAndUpdate: jest.fn(),
@@ -225,7 +236,7 @@ describe('bulkIngestTelemetry — Property 1: emit count equals item count', () 
     jest.resetModules();
 
     const mockEmit = telemetryEmitterMock();
-    let createCallCount = 0;
+    let insertCallCount = 0;
 
     await jest.unstable_mockModule(socketIoPath, () =>
       socketIoMock({ emitTelemetryUpdate: mockEmit })
@@ -246,10 +257,15 @@ describe('bulkIngestTelemetry — Property 1: emit count equals item count', () 
 
     await jest.unstable_mockModule('../src/modules/telemetry/telemetry.model.js', () => ({
       Telemetry: {
-        create: jest
-          .fn<(doc: TelemetryCreateInput) => Promise<SyntheticTelemetryDoc>>()
-          .mockImplementation(doc =>
-            Promise.resolve(makeSyntheticTelemetryDoc(doc, `telemetry-id-${++createCallCount}`))
+        create: jest.fn(),
+        insertMany: jest
+          .fn<(docs: TelemetryDocInput[]) => Promise<SyntheticTelemetryDoc[]>>()
+          .mockImplementation(docs =>
+            Promise.resolve(
+              docs.map(doc =>
+                makeSyntheticTelemetryDoc(doc, `telemetry-id-${++insertCallCount}`)
+              )
+            )
           ),
       },
       TelemetryAnchorStatus: {
@@ -261,7 +277,7 @@ describe('bulkIngestTelemetry — Property 1: emit count equals item count', () 
 
     await jest.unstable_mockModule('../src/modules/shipments/shipments.model.js', () => ({
       Shipment: {
-        find: jest.fn(),
+        find: jest.fn().mockResolvedValue([]),
         findOne: jest.fn(),
         findById: jest.fn(),
         findByIdAndUpdate: jest.fn(),
@@ -291,7 +307,7 @@ describe('bulkIngestTelemetry — Property 1: emit count equals item count', () 
     await fc.assert(
       fc.asyncProperty(fc.array(itemArb, { minLength: 1, maxLength: 10 }), async items => {
         mockEmit.mockClear();
-        createCallCount = 0;
+        insertCallCount = 0;
 
         await bulkIngestTelemetry(items);
 
@@ -328,7 +344,7 @@ describe('bulkIngestTelemetry — Property 2: emit payload contains all required
     jest.resetModules();
 
     const mockEmit = telemetryEmitterMock();
-    let createCallCount = 0;
+    let insertCallCount = 0;
 
     await jest.unstable_mockModule(socketIoPath, () =>
       socketIoMock({ emitTelemetryUpdate: mockEmit })
@@ -349,10 +365,15 @@ describe('bulkIngestTelemetry — Property 2: emit payload contains all required
 
     await jest.unstable_mockModule('../src/modules/telemetry/telemetry.model.js', () => ({
       Telemetry: {
-        create: jest
-          .fn<(doc: TelemetryCreateInput) => Promise<SyntheticTelemetryDoc>>()
-          .mockImplementation(doc =>
-            Promise.resolve(makeSyntheticTelemetryDoc(doc, `telemetry-id-${++createCallCount}`))
+        create: jest.fn(),
+        insertMany: jest
+          .fn<(docs: TelemetryDocInput[]) => Promise<SyntheticTelemetryDoc[]>>()
+          .mockImplementation(docs =>
+            Promise.resolve(
+              docs.map(doc =>
+                makeSyntheticTelemetryDoc(doc, `telemetry-id-${++insertCallCount}`)
+              )
+            )
           ),
       },
       TelemetryAnchorStatus: {
@@ -364,7 +385,7 @@ describe('bulkIngestTelemetry — Property 2: emit payload contains all required
 
     await jest.unstable_mockModule('../src/modules/shipments/shipments.model.js', () => ({
       Shipment: {
-        find: jest.fn(),
+        find: jest.fn().mockResolvedValue([]),
         findOne: jest.fn(),
         findById: jest.fn(),
         findByIdAndUpdate: jest.fn(),
@@ -394,7 +415,7 @@ describe('bulkIngestTelemetry — Property 2: emit payload contains all required
     await fc.assert(
       fc.asyncProperty(itemArb, async item => {
         mockEmit.mockClear();
-        createCallCount = 0;
+        insertCallCount = 0;
 
         await bulkIngestTelemetry([item]);
 

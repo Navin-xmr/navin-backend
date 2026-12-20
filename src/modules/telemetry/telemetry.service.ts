@@ -186,36 +186,84 @@ export async function getTelemetryService(params: {
 
 /**
  * Ingests multiple telemetry items in bulk and schedules downstream processing.
+ *
+ * Performance: items without an explicit shipmentId are resolved via a single
+ * `$in` query keyed by unique sensorIds; records are persisted in one
+ * `insertMany` call; ETA cache invalidation is deduplicated by shipmentId;
+ * anchor jobs and anomaly detection are dispatched safely with `.catch()`.
+ *
  * @param {BulkTelemetryItem[]} items - List of telemetry payloads to ingest.
  * @returns {Promise<{insertedCount: number; insertedIds: string[]}>} Summary of inserted telemetry documents.
  * @throws {AppError} 400 when the shipmentId cannot be resolved.
  * @throws {AppError} 404 when a matching active shipment cannot be resolved.
  */
 export async function bulkIngestTelemetry(items: BulkTelemetryItem[]) {
-  const createdIds: string[] = [];
+  // ── 1. Resolve shipmentIds for sensor-only items via a single $in query ──────
+  const unresolvedSensorIds = [
+    ...new Set(
+      items
+        .filter(item => !item.shipmentId && item.sensorId)
+        .map(item => item.sensorId as string)
+    ),
+  ];
+
+  const sensorToShipmentId = new Map<string, string>();
+  if (unresolvedSensorIds.length > 0) {
+    const shipments = await Shipment.find({
+      'offChainMetadata.sensorId': { $in: unresolvedSensorIds },
+      status: ShipmentStatus.IN_TRANSIT,
+    })
+      .select('_id offChainMetadata')
+      .lean();
+
+    for (const shipment of shipments) {
+      const sid = (shipment.offChainMetadata as Record<string, unknown>)?.sensorId as
+        | string
+        | undefined;
+      if (sid) sensorToShipmentId.set(sid, shipment._id.toString());
+    }
+  }
+
+  // ── 2. Build the docs array, throwing for any unresolvable item ──────────────
+  type TelemetryDoc = {
+    sensorId: string;
+    shipmentId: string;
+    temperature: number;
+    humidity: number;
+    latitude: number;
+    longitude: number;
+    batteryLevel: number;
+    timestamp: Date;
+    dataHash: string;
+    anchorStatus: TelemetryAnchorStatus;
+    rawPayload: unknown;
+  };
+
+  const docs: TelemetryDoc[] = [];
+  const resolvedShipmentIds: string[] = [];
 
   for (const item of items) {
     let shipmentId = item.shipmentId;
+
     if (!shipmentId && item.sensorId) {
-      const shipment = await findActiveShipmentBySensorId(item.sensorId);
-      if (!shipment?._id) {
+      const resolved = sensorToShipmentId.get(item.sensorId);
+      if (!resolved) {
         throw new AppError(
           404,
           `No active shipment found for sensor ${item.sensorId}`,
           ErrorCodes.NOT_FOUND
         );
       }
-      shipmentId = shipment._id.toString();
+      shipmentId = resolved;
     }
 
     if (!shipmentId) {
       throw new AppError(400, 'shipmentId could not be resolved', ErrorCodes.BAD_REQUEST);
     }
 
-    const dataHash = generateDataHash(item as unknown);
-
-    const telemetry = await createTelemetryRecord({
-      sensorId: item.sensorId,
+    resolvedShipmentIds.push(shipmentId);
+    docs.push({
+      sensorId: item.sensorId ?? shipmentId,
       shipmentId,
       temperature: item.temperature,
       humidity: item.humidity,
@@ -223,24 +271,40 @@ export async function bulkIngestTelemetry(items: BulkTelemetryItem[]) {
       longitude: item.longitude,
       batteryLevel: item.batteryLevel ?? 100,
       timestamp: item.timestamp,
-      dataHash,
+      dataHash: generateDataHash(item as unknown),
       anchorStatus: TelemetryAnchorStatus.PENDING_ANCHOR,
       rawPayload: item,
     });
+  }
+
+  // ── 3. Persist all records in a single insertMany call ───────────────────────
+  const inserted = await Telemetry.insertMany(docs);
+
+  // ── 4. Deduplicate ETA cache invalidation by unique shipmentId ───────────────
+  const uniqueShipmentIds = [...new Set(resolvedShipmentIds)];
+  await Promise.all(uniqueShipmentIds.map(id => invalidateShipmentEtaCache(id)));
+
+  // ── 5. Dispatch anchor jobs and anomaly detection per record ─────────────────
+  const createdIds: string[] = [];
+
+  for (let i = 0; i < inserted.length; i++) {
+    const telemetry = inserted[i];
+    const shipmentId = resolvedShipmentIds[i];
+    const doc = docs[i];
 
     createdIds.push(telemetry._id.toString());
-    await invalidateShipmentEtaCache(shipmentId);
 
-    await pushStellarAnchorJob({
+    // Anchor job — safe fire-and-forget with catch
+    pushStellarAnchorJob({
       telemetryId: telemetry._id.toString(),
       shipmentId,
-      dataHash,
-    });
+      dataHash: doc.dataHash,
+    }).catch(err => logger.error({ err, shipmentId }, 'pushStellarAnchorJob failed'));
 
     const telemetryPayload: TelemetryUpdatePayload = {
       telemetryId: telemetry._id.toString(),
       shipmentId: telemetry.shipmentId.toString(),
-      sensorId: telemetry.sensorId ?? item.sensorId ?? shipmentId,
+      sensorId: telemetry.sensorId ?? doc.sensorId ?? shipmentId,
       temperature: telemetry.temperature,
       humidity: telemetry.humidity,
       latitude: telemetry.latitude,
@@ -254,6 +318,7 @@ export async function bulkIngestTelemetry(items: BulkTelemetryItem[]) {
 
     emitTelemetryUpdate(shipmentId, telemetryPayload);
 
+    // Anomaly detection — background, isolated per record
     setImmediate(async () => {
       try {
         const result = await detectAnomaly({
