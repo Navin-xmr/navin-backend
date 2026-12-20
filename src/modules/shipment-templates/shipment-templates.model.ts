@@ -34,6 +34,10 @@ ShipmentTemplateSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocumen
   this.where({ deletedAt: null });
 });
 
+ShipmentTemplateSchema.pre('aggregate', function () {
+  this.pipeline().unshift({ $match: { deletedAt: null } });
+});
+
 export const ShipmentTemplate = model<IShipmentTemplate>(
   'ShipmentTemplate',
   ShipmentTemplateSchema
