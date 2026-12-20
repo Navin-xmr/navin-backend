@@ -100,7 +100,7 @@ export const CreateShipmentBodySchema = z.object({
   destination: z.string().min(1),
   enterpriseId: z.string().min(1),
   logisticsId: z.string().min(1),
-  offChainMetadata: z.record(z.unknown()).optional(),
+  offChainMetadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type CreateShipmentInput = z.infer<typeof CreateShipmentBodySchema>;
@@ -124,7 +124,7 @@ export type ShipmentIdParam = z.infer<typeof ShipmentIdParamSchema>;
  * identity and status transitions use dedicated endpoints to keep audit trails clear.
  */
 export const ShipmentPatchBodySchema = z.object({
-  offChainMetadata: z.record(z.unknown()).optional(),
+  offChainMetadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type ShipmentPatchBody = z.infer<typeof ShipmentPatchBodySchema>;
@@ -137,7 +137,7 @@ export type ShipmentPatchBody = z.infer<typeof ShipmentPatchBodySchema>;
  */
 export const ShipmentStatusBodySchema = z.object({
   status: z.nativeEnum(ShipmentStatus),
-  milestoneData: z.record(z.unknown()).optional(),
+  milestoneData: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type ShipmentStatusInput = z.infer<typeof ShipmentStatusBodySchema>;
