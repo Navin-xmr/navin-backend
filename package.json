@@ -109,5 +109,10 @@
     "*.{ts,tsx,js,mjs,cjs}": [
       "eslint --fix"
     ]
+  },
+  "overrides": {
+    "@stellar/stellar-sdk": {
+      "toml": "^5.0.1"
+    }
   }
 }
