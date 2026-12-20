@@ -1,4 +1,4 @@
-import { getRedisClient } from '../../infra/redis/connection.js';
+import { ResilientRedisCache } from '../../infra/redis/resilientCache.js';
 import type { AnalyticsDashboardPayload } from './analytics.service.js';
 
 export interface AnalyticsSummary {
@@ -21,27 +21,12 @@ const ANALYTICS_CACHE_PREFIX = 'analytics:performance:';
 const ANALYTICS_SUMMARY_CACHE_PREFIX = 'analytics:summary:';
 const ANALYTICS_CACHE_TTL_SECONDS = 300;
 const ANALYTICS_SUMMARY_TTL_SECONDS = 300;
-let redisUnavailable = false;
+const ANALYTICS_CACHE_COOLDOWN_MS = 30_000;
 
-type RedisLike = {
-  get: (key: string) => Promise<string | null>;
-  set: (...args: unknown[]) => Promise<unknown>;
-  scan: (...args: unknown[]) => Promise<[string, string[]]>;
-  del: (...keys: string[]) => Promise<number>;
-};
-
-function getCacheClient(): RedisLike | null {
-  if (redisUnavailable) {
-    return null;
-  }
-
-  try {
-    return getRedisClient() as unknown as RedisLike;
-  } catch {
-    redisUnavailable = true;
-    return null;
-  }
-}
+const analyticsCache = new ResilientRedisCache({
+  name: 'analytics',
+  cooldownMs: ANALYTICS_CACHE_COOLDOWN_MS,
+});
 
 export function analyticsPerformanceCacheKey(
   startDateIso: string,
@@ -58,80 +43,45 @@ export function analyticsSummaryCacheKey(organizationId?: string): string {
 export async function readAnalyticsPerformanceCache(
   key: string
 ): Promise<AnalyticsDashboardPayload | null> {
-  const client = getCacheClient();
-  if (!client) {
-    return null;
-  }
-
-  try {
+  return analyticsCache.run<AnalyticsDashboardPayload | null>(null, async client => {
     const value = await client.get(key);
     if (!value) {
       return null;
     }
     return JSON.parse(value) as AnalyticsDashboardPayload;
-  } catch {
-    redisUnavailable = true;
-    return null;
-  }
+  });
 }
 
 export async function readAnalyticsSummaryCache(key: string): Promise<AnalyticsSummary | null> {
-  const client = getCacheClient();
-  if (!client) {
-    return null;
-  }
-
-  try {
+  return analyticsCache.run<AnalyticsSummary | null>(null, async client => {
     const value = await client.get(key);
     if (!value) {
       return null;
     }
     return JSON.parse(value) as AnalyticsSummary;
-  } catch {
-    redisUnavailable = true;
-    return null;
-  }
+  });
 }
 
 export async function writeAnalyticsPerformanceCache(
   key: string,
   payload: AnalyticsDashboardPayload
 ): Promise<void> {
-  const client = getCacheClient();
-  if (!client) {
-    return;
-  }
-
-  try {
+  await analyticsCache.run<void>(undefined, async client => {
     await client.set(key, JSON.stringify(payload), 'EX', ANALYTICS_CACHE_TTL_SECONDS);
-  } catch {
-    redisUnavailable = true;
-  }
+  });
 }
 
 export async function writeAnalyticsSummaryCache(
   key: string,
   payload: AnalyticsSummary
 ): Promise<void> {
-  const client = getCacheClient();
-  if (!client) {
-    return;
-  }
-
-  try {
+  await analyticsCache.run<void>(undefined, async client => {
     await client.set(key, JSON.stringify(payload), 'EX', ANALYTICS_SUMMARY_TTL_SECONDS);
-  } catch {
-    redisUnavailable = true;
-  }
+  });
 }
 
 export async function invalidateAnalyticsPerformanceCache(): Promise<void> {
-  const client = getCacheClient();
-  if (!client) {
-    return;
-  }
-
-  try {
+  await analyticsCache.run<void>(undefined, async client => {
     let cursor = '0';
 
     do {
@@ -149,21 +99,12 @@ export async function invalidateAnalyticsPerformanceCache(): Promise<void> {
 
       cursor = nextCursor;
     } while (cursor !== '0');
-  } catch {
-    redisUnavailable = true;
-  }
+  });
 }
 
 export async function invalidateAnalyticsSummaryCache(organizationId?: string): Promise<void> {
-  const client = getCacheClient();
-  if (!client) {
-    return;
-  }
-
-  try {
+  await analyticsCache.run<void>(undefined, async client => {
     const key = analyticsSummaryCacheKey(organizationId);
     await client.del(key);
-  } catch {
-    redisUnavailable = true;
-  }
+  });
 }
