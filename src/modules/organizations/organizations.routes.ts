@@ -3,6 +3,7 @@ import { asyncHandler } from '../../shared/http/asyncHandler.js';
 import { validateRequest } from '../../shared/validation/validate.js';
 import {
   CreateOrganizationBodySchema,
+  ListOrganizationsQuerySchema,
   OrganizationIdParamSchema,
   UpdateOrganizationBodySchema,
 } from './organizations.validation.js';
@@ -31,6 +32,7 @@ organizationsRouter.get(
   '/',
   requireAuth,
   requireRole(UserRole.SUPER_ADMIN),
+  validateRequest({ query: ListOrganizationsQuerySchema }),
   asyncHandler(listOrganizationsController)
 );
 

@@ -24,12 +24,24 @@ await jest.unstable_mockModule('../src/modules/organizations/organizations.model
       return Promise.resolve(org);
     },
     find: () => {
-      return {
-        sort: () => ({
-          lean: () => Promise.resolve(organizationsData),
-        }),
-        lean: () => Promise.resolve(organizationsData),
+      let skip = 0;
+      let limit: number | null = null;
+      const query = {
+        sort: () => query,
+        skip: (value: number) => {
+          skip = value;
+          return query;
+        },
+        limit: (value: number) => {
+          limit = value;
+          return query;
+        },
+        lean: () =>
+          Promise.resolve(
+            organizationsData.slice(skip, limit === null ? undefined : skip + limit)
+          ),
       };
+      return query;
     },
     findOne: (query: { name?: string }) => {
       const found = organizationsData.find(o => o.name === query.name);
@@ -169,6 +181,68 @@ describe('Organizations API', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data).toHaveLength(2);
+      expect(res.body.meta).toEqual({ page: 1, limit: 20, total: 2 });
+    });
+
+    it('should enforce the default limit of 20 organizations', async () => {
+      for (let i = 0; i < 25; i += 1) {
+        organizationsData.push({
+          _id: String(i + 1),
+          name: `Org ${i + 1}`,
+          type: 'ENTERPRISE',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+
+      const token = generateToken({ userId: 'super-1', role: 'SUPER_ADMIN' });
+      const res = await request(app)
+        .get('/api/organizations')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toHaveLength(20);
+      expect(res.body.meta).toEqual({ page: 1, limit: 20, total: 25 });
+    });
+
+    it('should apply page and limit query parameters', async () => {
+      for (let i = 0; i < 12; i += 1) {
+        organizationsData.push({
+          _id: String(i + 1),
+          name: `Org ${i + 1}`,
+          type: 'ENTERPRISE',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+
+      const token = generateToken({ userId: 'super-1', role: 'SUPER_ADMIN' });
+      const res = await request(app)
+        .get('/api/organizations?page=2&limit=5')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toHaveLength(5);
+      expect(res.body.meta).toEqual({ page: 2, limit: 5, total: 12 });
+    });
+
+    it('should reject pagination parameters outside bounds', async () => {
+      const token = generateToken({ userId: 'super-1', role: 'SUPER_ADMIN' });
+
+      const overMax = await request(app)
+        .get('/api/organizations?limit=101')
+        .set('Authorization', `Bearer ${token}`);
+      expect(overMax.status).toBe(400);
+
+      const zeroLimit = await request(app)
+        .get('/api/organizations?limit=0')
+        .set('Authorization', `Bearer ${token}`);
+      expect(zeroLimit.status).toBe(400);
+
+      const zeroPage = await request(app)
+        .get('/api/organizations?page=0')
+        .set('Authorization', `Bearer ${token}`);
+      expect(zeroPage.status).toBe(400);
     });
   });
 

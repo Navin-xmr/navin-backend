@@ -29,15 +29,22 @@ export const createOrganizationController: RequestHandler = async (req, res) => 
 };
 
 /**
- * Lists all organizations. Requires auth and SUPER_ADMIN.
+ * Lists organizations with offset pagination. Requires auth and SUPER_ADMIN.
  *
- * @returns HTTP 200 with envelope `{ success, message, data }` containing organizations.
+ * @param req.query.page - 1-based page number (default 1).
+ * @param req.query.limit - Items per page (default 20, max 100).
+ * @returns HTTP 200 with envelope `{ success, message, data, meta }` containing organizations and pagination metadata.
  * @throws {AppError} 401 ERR_AUTH_INVALID — when JWT auth fails.
  * @throws {AppError} 403 ERR_PERMISSION_DENIED — when the caller is not SUPER_ADMIN.
+ * @throws {AppError} 400 VALIDATION_ERROR — when query parameters are out of bounds.
  */
 export const listOrganizationsController: RequestHandler = async (req, res) => {
-  const organizations = await organizationsService.listOrganizationsService(req.user?.role ?? '');
-  sendResponse(res, 200, true, 'Organizations retrieved successfully', organizations);
+  const query = req.query as unknown as { page?: number; limit?: number };
+  const { data, meta } = await organizationsService.listOrganizationsService(req.user?.role ?? '', {
+    page: query.page,
+    limit: query.limit,
+  });
+  sendResponse(res, 200, true, 'Organizations retrieved successfully', data, { ...meta });
 };
 
 /**
