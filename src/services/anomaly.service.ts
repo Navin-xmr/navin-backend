@@ -1,11 +1,14 @@
 import type { AnomalySeverity, AnomalyType } from '../shared/types/anomaly.js';
 
+export const SHOCK_THRESHOLD_G = 2;
+
 export interface TelemetryPayload {
   shipmentId: string;
   timestamp: Date;
   temperature?: number | null;
   humidity?: number | null;
   batteryLevel?: number | null;
+  shockMagnitude?: number | null;
 }
 
 export interface TelemetryThresholds {
@@ -102,6 +105,17 @@ export function evaluateTelemetry(
         resolved: false,
       });
     }
+  }
+
+  if (isFiniteNumber(payload.shockMagnitude) && payload.shockMagnitude > SHOCK_THRESHOLD_G) {
+    anomalies.push({
+      shipmentId,
+      timestamp,
+      type: 'SHOCK_EVENT',
+      severity: 'HIGH',
+      message: `Shock detected: ${payload.shockMagnitude}G`,
+      resolved: false,
+    });
   }
 
   if (

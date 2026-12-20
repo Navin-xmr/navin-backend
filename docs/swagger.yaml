@@ -4812,6 +4812,10 @@ paths:
                         format: date-time
                       sensorId:
                         type: string
+                      shockMagnitude:
+                        type: number
+                        minimum: 0
+                        description: Optional shock acceleration reading in G-force units
       responses:
         '201':
           description: Bulk telemetry ingested

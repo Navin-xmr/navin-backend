@@ -3,14 +3,11 @@ import * as telemetryService from '../telemetry/telemetry.service.js';
 import { TelemetryAnchorStatus } from '../telemetry/telemetry.model.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import { detectTelemetryAnomalies } from '../../services/telemetryAnomalyDetection.js';
-import { emitAnomalyDetected, emitTelemetryUpdate } from '../../infra/socket/io.js';
-import { pushAlertJob, pushStellarAnchorJob } from '../../infra/redis/queue.js';
+import { emitTelemetryUpdate } from '../../infra/socket/io.js';
+import { pushStellarAnchorJob } from '../../infra/redis/queue.js';
 import { logger } from '../../shared/logger/logger.js';
 import type { IotWebhookBody } from './iot.validation.js';
-import type {
-  AnomalyAlertPayload,
-  TelemetryUpdatePayload,
-} from '../../shared/types/socketEvents.js';
+import type { TelemetryUpdatePayload } from '../../shared/types/socketEvents.js';
 
 type NormalizedBody = {
   sensorId?: string;
@@ -126,7 +123,7 @@ export async function processIotWebhook(body: IotWebhookBody) {
 
   setImmediate(async () => {
     try {
-      const result = await detectTelemetryAnomalies(
+      await detectTelemetryAnomalies(
         telemetry._id.toString(),
         telemetry.shipmentId.toString(),
         telemetry.temperature,
@@ -136,26 +133,6 @@ export async function processIotWebhook(body: IotWebhookBody) {
         telemetry.latitude,
         telemetry.longitude
       );
-
-      if (result.isAnomaly && result.anomalyType) {
-        const anomalyPayload: AnomalyAlertPayload = {
-          anomalyId: telemetry._id.toString(),
-          shipmentId: telemetry.shipmentId.toString(),
-          type: result.anomalyType as AnomalyAlertPayload['type'],
-          severity: 'HIGH',
-          message: result.details.join('; '),
-          timestamp: new Date().toISOString(),
-          resolved: false,
-        };
-
-        emitAnomalyDetected(shipmentId, anomalyPayload);
-        await pushAlertJob({
-          shipmentId: shipmentId,
-          type: result.anomalyType,
-          severity: 'HIGH',
-          message: result.details.join('; '),
-        });
-      }
     } catch (err) {
       logger.error({ err, shipmentId }, 'Background telemetry anomaly detection failed');
     }

@@ -1,17 +1,31 @@
+import { isValidObjectId, type FilterQuery } from 'mongoose';
 import { Anomaly } from './anomaly.model.js';
-import type { FilterQuery } from 'mongoose';
+import { Telemetry } from '../telemetry/telemetry.model.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import { evaluateTelemetry } from '../../services/anomaly.service.js';
+import { detectGpsLoss } from '../../services/gpsLossDetection.js';
 import { paginateCursor } from '../../shared/utils/pagination.js';
 import { resolveTelemetryThresholdsForShipment } from '../telemetry/telemetryThreshold.service.js';
 import { auditLog } from '../../shared/utils/auditLog.js';
+import { emitAnomalyDetected } from '../../infra/socket/io.js';
+import { pushAlertJob } from '../../infra/redis/queue.js';
+import { logger } from '../../shared/logger/logger.js';
+import {
+  toTelemetryAnomalyType,
+  type AnomalySeverity,
+  type AnomalyType,
+} from '../../shared/types/anomaly.js';
+import type { AnomalyAlertPayload } from '../../shared/types/socketEvents.js';
 
 interface TelemetryData {
-  _id: string;
+  _id?: string;
   shipmentId: string;
-  temperature: number;
-  humidity: number;
-  batteryLevel: number;
+  temperature?: number | null;
+  humidity?: number | null;
+  batteryLevel?: number | null;
+  shockMagnitude?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
   timestamp?: Date;
 }
 
@@ -20,8 +34,8 @@ interface AnomalyResult {
   anomalies: Array<{
     _id: string;
     shipmentId: string;
-    type: string;
-    severity: string;
+    type: AnomalyType;
+    severity: AnomalySeverity;
     message: string;
     timestamp: string;
     resolved: boolean;
@@ -29,7 +43,13 @@ interface AnomalyResult {
 }
 
 /**
- * Detects anomalies from telemetry data and persists any findings.
+ * Detects anomalies from telemetry data, persists findings and side effects.
+ *
+ * Shared by both ingestion entrypoints (IoT webhook and bulk ingest): evaluates
+ * temperature/humidity/shock/GPS/battery rules, creates Anomaly documents,
+ * flags Telemetry.isAnomaly + anomalyType, emits `anomaly:detected`, queues an
+ * alert job and writes an audit log.
+ *
  * @param {TelemetryData} data - Telemetry values used for anomaly evaluation.
  * @returns {Promise<AnomalyResult>} Detection result and created anomaly records.
  */
@@ -44,9 +64,29 @@ export async function detectAnomaly(data: TelemetryData): Promise<AnomalyResult>
       temperature: data.temperature,
       humidity: data.humidity,
       batteryLevel: data.batteryLevel,
+      shockMagnitude: data.shockMagnitude,
     },
     thresholds
   );
+
+  if (
+    typeof data.latitude === 'number' &&
+    typeof data.longitude === 'number' &&
+    Number.isFinite(data.latitude) &&
+    Number.isFinite(data.longitude)
+  ) {
+    const gpsCheck = await detectGpsLoss(data.shipmentId, data.latitude, data.longitude);
+    if (gpsCheck.hasGpsLoss) {
+      evaluated.push({
+        shipmentId: data.shipmentId,
+        timestamp,
+        type: 'GPS_LOST',
+        severity: 'HIGH',
+        message: `GPS signal lost for ${gpsCheck.consecutiveCount} consecutive readings`,
+        resolved: false,
+      });
+    }
+  }
 
   if (evaluated.length === 0) return { detected: false, anomalies: [] };
 
@@ -62,18 +102,25 @@ export async function detectAnomaly(data: TelemetryData): Promise<AnomalyResult>
   );
 
   const docs = Array.isArray(created) ? created : [created];
-  const anomalies = docs.map(doc => {
+  const anomalies: AnomalyResult['anomalies'] = docs.map(doc => {
     const obj = doc.toObject();
     return {
       _id: obj._id.toString(),
       shipmentId: obj.shipmentId.toString(),
-      type: obj.type,
-      severity: obj.severity,
+      type: obj.type as AnomalyType,
+      severity: obj.severity as AnomalySeverity,
       message: obj.message,
       timestamp: new Date(obj.timestamp).toISOString(),
       resolved: obj.resolved,
     };
   });
+
+  if (data._id && isValidObjectId(data._id)) {
+    await Telemetry.findByIdAndUpdate(data._id, {
+      isAnomaly: true,
+      anomalyType: toTelemetryAnomalyType(anomalies[0].type),
+    });
+  }
 
   for (const anomaly of anomalies) {
     auditLog({
@@ -88,6 +135,33 @@ export async function detectAnomaly(data: TelemetryData): Promise<AnomalyResult>
         message: anomaly.message,
       },
     });
+
+    const anomalyPayload: AnomalyAlertPayload = {
+      anomalyId: anomaly._id,
+      shipmentId: anomaly.shipmentId,
+      type: anomaly.type,
+      severity: anomaly.severity,
+      message: anomaly.message,
+      timestamp: anomaly.timestamp,
+      resolved: anomaly.resolved,
+    };
+
+    try {
+      emitAnomalyDetected(anomaly.shipmentId, anomalyPayload);
+    } catch (err) {
+      logger.warn({ err, shipmentId: anomaly.shipmentId }, 'Failed to emit anomaly event');
+    }
+
+    try {
+      await pushAlertJob({
+        shipmentId: anomaly.shipmentId,
+        type: anomaly.type,
+        severity: anomaly.severity,
+        message: anomaly.message,
+      });
+    } catch (err) {
+      logger.warn({ err, shipmentId: anomaly.shipmentId }, 'Failed to queue anomaly alert');
+    }
   }
 
   return { detected: true, anomalies };

@@ -4,15 +4,12 @@ import { ShipmentStatus } from '../../shared/types/shipment.js';
 import type { FilterQuery } from 'mongoose';
 import { generateDataHash } from '../../shared/utils/crypto.js';
 import { detectAnomaly } from '../anomaly/anomaly.service.js';
-import { emitAnomalyDetected, emitTelemetryUpdate } from '../../infra/socket/io.js';
-import type {
-  AnomalyAlertPayload,
-  TelemetryUpdatePayload,
-} from '../../shared/types/socketEvents.js';
+import { emitTelemetryUpdate } from '../../infra/socket/io.js';
+import type { TelemetryUpdatePayload } from '../../shared/types/socketEvents.js';
 import { invalidateShipmentEtaCache } from '../shipments/shipmentsEta.cache.js';
 import type { BulkTelemetryItem } from './telemetry.validation.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
-import { pushStellarAnchorJob, pushAlertJob } from '../../infra/redis/queue.js';
+import { pushStellarAnchorJob } from '../../infra/redis/queue.js';
 import { logger } from '../../shared/logger/logger.js';
 import { offsetSkip, paginateCursor } from '../../shared/utils/pagination.js';
 import { auditLog } from '../../shared/utils/auditLog.js';
@@ -225,6 +222,7 @@ export async function bulkIngestTelemetry(items: BulkTelemetryItem[]) {
       timestamp: item.timestamp,
       dataHash,
       anchorStatus: TelemetryAnchorStatus.PENDING_ANCHOR,
+      shockMagnitude: item.shockMagnitude,
       rawPayload: item,
     });
 
@@ -256,43 +254,17 @@ export async function bulkIngestTelemetry(items: BulkTelemetryItem[]) {
 
     setImmediate(async () => {
       try {
-        const result = await detectAnomaly({
+        await detectAnomaly({
           _id: telemetry._id.toString(),
           shipmentId: telemetry.shipmentId.toString(),
           temperature: telemetry.temperature,
           humidity: telemetry.humidity,
           batteryLevel: telemetry.batteryLevel,
+          shockMagnitude: telemetry.shockMagnitude,
+          latitude: telemetry.latitude,
+          longitude: telemetry.longitude,
           timestamp: telemetry.timestamp,
         });
-
-        if (result.detected) {
-          await Promise.all(
-            result.anomalies.map(async anomaly => {
-              const anomalyPayload: AnomalyAlertPayload = {
-                anomalyId: anomaly._id,
-                shipmentId: anomaly.shipmentId,
-                type: anomaly.type as
-                  | 'TEMPERATURE_EXCEEDED'
-                  | 'TEMPERATURE_BELOW_MIN'
-                  | 'HUMIDITY_EXCEEDED'
-                  | 'HUMIDITY_BELOW_MIN'
-                  | 'BATTERY_LOW',
-                severity: anomaly.severity as 'LOW' | 'MEDIUM' | 'HIGH',
-                message: anomaly.message,
-                timestamp: anomaly.timestamp,
-                resolved: anomaly.resolved,
-              };
-
-              emitAnomalyDetected(anomaly.shipmentId, anomalyPayload);
-              await pushAlertJob({
-                shipmentId: anomaly.shipmentId,
-                type: anomaly.type,
-                severity: anomaly.severity,
-                message: anomaly.message,
-              });
-            })
-          );
-        }
       } catch (err) {
         logger.error({ err, shipmentId }, 'Background anomaly detection failed');
       }
