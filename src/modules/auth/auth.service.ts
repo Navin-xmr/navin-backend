@@ -14,15 +14,7 @@ import type { SignupInput, LoginInput } from './auth.validation.js';
 import { logger } from '../../shared/logger/logger.js';
 import { sendEmail, resetPasswordEmailHtml } from '../../services/email.service.js';
 import { encryptSecret } from './totp.utils.js';
-
-export interface TokenPayload {
-  userId: string;
-  role: string;
-  persona?: 'company' | 'customer';
-  organizationId?: string;
-  organizationType?: OrganizationType;
-  jti: string;
-}
+import { verifyToken, type TokenPayload } from '../../shared/security/tokenVerification.js';
 
 // SECURITY: [Token Lifecycle Compromise] — This prevents long-term token abuse by enforcing a 7-day Time-To-Live (TTL) limit on authentication tokens, bounding the window of opportunity for stolen credentials.
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
@@ -33,52 +25,6 @@ function generateToken(payload: Omit<TokenPayload, 'jti'>): { token: string; jti
   const token = jwt.sign({ ...payload, jti }, env.JWT_SECRET, { expiresIn: TOKEN_TTL_SECONDS });
   return { token, jti };
 }
-
-/**
- * Determines the safe default role for public signup.
- *
- * SECURITY: Always returns VIEWER role to prevent privilege escalation.
- * No exceptions or role overrides permitted for unauthenticated signup.
- * Admin/privileged roles are assigned exclusively through:
- * - POST /api/users (ADMIN only)
- * - POST /api/users/team (ADMIN only)
- * - Invitation acceptance flow (role determined by inviter)
- *
- * @param {string} _email - Email (unused - role is same for all users)
- * @returns {UserRole} Always returns VIEWER
- */
-function determineUserRole(_email: string): UserRole {
-  return UserRole.VIEWER;
-}
-
-function derivePersona(role: string, organizationType?: OrganizationType): 'company' | 'customer' {
-  if (role === UserRole.CUSTOMER || organizationType === OrganizationType.ENTERPRISE) {
-    return 'customer';
-  }
-
-  return 'company';
-}
-
-export interface RequestContext {
-  ip?: string;
-  userAgent?: string;
-}
-
-/**
- * Registers a new user and returns an auth token.
- *
- * SECURITY CONTROLS:
- * - Public signup ALWAYS assigns VIEWER role (determined via determineUserRole)
- * - No role parameter accepted in request body (enforced by SignupBodySchema)
- * - Admin/privileged roles only assignable via authenticated admin endpoints
- * - Prevents privilege escalation (CWE-284) by unauthenticated users
- *
- * @param {SignupInput} input - User signup input payload.
- * @param {RequestContext} [ctx] - Optional request context for session tracking.
- * @returns {Promise<{user: {id: string; email: string; name: string; role: string}; token: string}>} The created user and JWT token.
- * @throws {AppError} When the email is already in use.
- */
-export async function signup(input: SignupInput, ctx?: RequestContext) {
   const existing = await UserModel.findOne({ email: input.email });
   if (existing) {
     throw new AppError(409, 'Email already in use', 'EMAIL_TAKEN');
@@ -167,14 +113,8 @@ export async function login(input: LoginInput, ctx?: RequestContext) {
   };
 }
 
-/**
- * Verifies a JWT and returns its payload.
- * @param {string} token - JWT string to verify.
- * @returns {TokenPayload} Verified token payload.
- */
-export function verifyToken(token: string): TokenPayload {
-  return jwt.verify(token, env.JWT_SECRET) as TokenPayload;
-}
+// Re-export verifyToken from shared for backward compatibility
+export { verifyToken };
 
 /**
  * Refreshes a JWT within the grace window (7 days from issue).

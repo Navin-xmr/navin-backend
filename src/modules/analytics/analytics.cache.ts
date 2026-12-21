@@ -1,4 +1,6 @@
 import { getRedisClient } from '../../infra/redis/connection.js';
+// Re-export shared cache utilities for backward compatibility
+export { invalidateAnalyticsPerformanceCache, invalidateAnalyticsSummaryCache } from '../../shared/cache/analyticsCache.js';
 import type { AnalyticsDashboardPayload } from './analytics.service.js';
 
 export interface AnalyticsSummary {
@@ -126,7 +128,11 @@ export async function writeAnalyticsSummaryCache(
 }
 
 export async function invalidateAnalyticsPerformanceCache(): Promise<void> {
-  const client = getCacheClient();
+  const client = getRedisClient() as unknown as {
+    scan: (...args: unknown[]) => Promise<[string, string[]]>;
+    del: (...keys: string[]) => Promise<number>;
+  } | null;
+
   if (!client) {
     return;
   }

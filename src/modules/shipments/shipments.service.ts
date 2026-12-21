@@ -11,10 +11,7 @@ import {
   generatePhotoKey,
   generateDisputeEvidenceKey,
 } from '../../services/storage/keyGenerator.js';
-import { UserModel } from '../users/users.model.js';
 import { emitStatusUpdate } from '../../infra/socket/io.js';
-import { Anomaly } from '../anomaly/anomaly.model.js';
-import { Telemetry } from '../telemetry/telemetry.model.js';
 import { TelemetryAnchorStatus } from '../../shared/types/telemetry.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import {
@@ -27,7 +24,7 @@ import {
 } from '../../shared/types/shipment.js';
 import { auditLog } from '../../shared/utils/auditLog.js';
 import { logger } from '../../shared/logger/logger.js';
-import { invalidateAnalyticsPerformanceCache } from '../analytics/analytics.cache.js';
+import { invalidateAnalyticsPerformanceCache } from '../../shared/cache/analyticsCache.js';
 import * as paymentsRepo from '../payments/payments.repo.js';
 import { PaymentStatus } from '../payments/payments.model.js';
 import {
