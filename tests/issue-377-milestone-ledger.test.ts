@@ -63,6 +63,14 @@ jest.unstable_mockModule('../src/modules/shipments/shipmentsEta.cache.js', () =>
   writeShipmentEtaCache: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }));
 
+jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.repo.js', () => ({
+  shipmentChainIdRepository: {
+    read: jest.fn<() => Promise<null>>().mockResolvedValue(null),
+    allocate: jest.fn(),
+    recordAnchor: jest.fn(),
+  },
+}));
+
 const chainAdapter = createChainAdapterMock();
 jest.unstable_mockModule('../src/services/chain/factory.js', () =>
   createChainFactoryMock(chainAdapter)
