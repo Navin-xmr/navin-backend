@@ -169,12 +169,11 @@ that `docker-compose.yml` still declares AOF and the named volume, and that the
 CI job is still wired to `restart redis` (never `down -v`) and to run both probe
 phases — so a regression is caught even without Docker available.
 
-## Anomaly detection engines
+## Anomaly detection engine
 
-## Anomaly detection engines
-
-There are two detection engines. Both resolve thresholds via `resolveTelemetryThresholdsForShipment`
-(`telemetryThreshold.service.ts`), which merges org/shipment-type overrides with:
+Both ingestion paths (IoT webhook and bulk ingest) resolve thresholds via
+`resolveTelemetryThresholdsForShipment` (`telemetryThreshold.service.ts`), which merges
+org/shipment-type overrides with:
 
 ```ts
 // src/modules/telemetry/telemetryThreshold.constants.ts
@@ -185,27 +184,23 @@ DEFAULT_TELEMETRY_THRESHOLDS = {
 }
 ```
 
-### Webhook path — `detectTelemetryAnomalies`
+Both entrypoints call the shared `detectAnomaly` pipeline (`src/modules/anomaly/anomaly.service.ts`),
+which runs `evaluateTelemetry` (`src/services/anomaly.service.ts`) plus `detectGpsLoss`. The
+webhook wrapper `detectTelemetryAnomalies` (`src/services/telemetryAnomalyDetection.ts`) delegates
+to it, so both paths behave the same.
 
-- **Trigger:** `POST /api/webhooks/iot`, inside `processIotWebhook` (`src/modules/webhooks/iot.service.ts`)
-  via `setImmediate` after the 202 response (persist → anchor job → `location:update` emit first).
-- **Implementation:** `detectTelemetryAnomalies` in `src/services/telemetryAnomalyDetection.ts`.
-- **Types:** `TEMPERATURE_BREACH` / `HUMIDITY_BREACH` / `SHOCK_EVENT` (`shockMagnitude > 2G`) /
-  `GPS_LOST` (via `detectGpsLoss`) / `BATTERY_LOW`. First match wins; the telemetry record is
-  flagged (`isAnomaly=true`, `anomalyType`) inside the call.
-- **Severity:** always `HIGH` on this path (`iot.service.ts` hardcodes `severity: 'HIGH'` for both
-  the `anomaly:detected` socket payload and the `pushAlertJob` alert).
-
-### Bulk-ingest path — `detectAnomaly` → `evaluateTelemetry`
-
-- **Trigger:** `POST /api/telemetry/bulk` (JWT), inside `bulkIngestTelemetry`
-  (`src/modules/telemetry/telemetry.service.ts`) via `setImmediate` per inserted record.
-- **Implementation:** `detectAnomaly` (`src/modules/anomaly/anomaly.service.ts`) →
-  `evaluateTelemetry` (`src/services/anomaly.service.ts`); findings are persisted as
-  `Anomaly` documents (one per evaluated breach, so a single record can yield several).
-- **Types:** `TEMPERATURE_EXCEEDED` / `TEMPERATURE_BELOW_MIN` / `HUMIDITY_EXCEEDED` /
-  `HUMIDITY_BELOW_MIN` / `BATTERY_LOW` (no shock or GPS checks on this path).
-- **Severity:** `HIGH` for temperature/humidity breaches; battery uses a depth heuristic
+- **Triggers:**
+  - `POST /api/webhooks/iot` → `processIotWebhook` (`src/modules/webhooks/iot.service.ts`) via
+    `setImmediate` after the 202 response.
+  - `POST /api/telemetry/bulk` → `bulkIngestTelemetry` (`src/modules/telemetry/telemetry.service.ts`)
+    via `setImmediate` per inserted record.
+- **Rules and types:** `TEMPERATURE_EXCEEDED` / `TEMPERATURE_BELOW_MIN` / `HUMIDITY_EXCEEDED` /
+  `HUMIDITY_BELOW_MIN` / `SHOCK_EVENT` (`shockMagnitude > 2G`) / `GPS_LOST` (via `detectGpsLoss`) /
+  `BATTERY_LOW`. Threshold checks handle `0` and negative temperatures.
+- **Side effects:** each finding is persisted as an `Anomaly` document, the telemetry record is
+  flagged (`isAnomaly=true`, coarse `anomalyType`), `anomaly:detected` is emitted, an alert job is
+  queued and an `ANOMALY_DETECTED` audit log is written.
+- **Severity:** `HIGH` for temperature/humidity/shock/GPS; battery uses a depth heuristic
   (`HIGH` below half the minimum, `MEDIUM` below the minimum, else `LOW`).
 
 ## Thresholds endpoint (`GET /api/telemetry/thresholds`)
@@ -262,7 +257,7 @@ HMAC header `x-stellar-signature` required. Body: `{ id, type, paymentId, transa
 | Stellar settlement webhook | `src/modules/webhooks/stellar.webhook.*` |
 | Queue helpers | `src/infra/redis/queue.ts`, `src/services/queue.service.ts` |
 | Anchor worker | `src/workers/stellar.worker.ts` |
-| Anomaly detect (webhook path) | `src/services/telemetryAnomalyDetection.ts` (`detectTelemetryAnomalies`) |
-| Anomaly detect (bulk path) | `src/modules/anomaly/anomaly.service.ts` (`detectAnomaly`) + `src/services/anomaly.service.ts` (`evaluateTelemetry`) |
+| Anomaly detect (shared pipeline) | `src/modules/anomaly/anomaly.service.ts` (`detectAnomaly`) + `src/services/anomaly.service.ts` (`evaluateTelemetry`) |
+| Anomaly detect (webhook adapter) | `src/services/telemetryAnomalyDetection.ts` (`detectTelemetryAnomalies`) |
 | Thresholds endpoint + resolution | `src/modules/telemetry/telemetryThreshold.service.ts`, `src/modules/telemetry/telemetry.controller.ts` |
 | Default thresholds | `src/modules/telemetry/telemetryThreshold.constants.ts` |

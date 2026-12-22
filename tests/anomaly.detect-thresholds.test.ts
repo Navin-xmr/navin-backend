@@ -54,6 +54,19 @@ await jest.unstable_mockModule('../src/modules/anomaly/anomaly.model.js', () => 
   },
 }));
 
+await jest.unstable_mockModule('../src/modules/telemetry/telemetry.model.js', () => ({
+  Telemetry: {
+    findByIdAndUpdate: jest.fn(async () => null),
+    find: jest.fn(),
+  },
+  TelemetryAnchorStatus: {
+    PENDING_ANCHOR: 'PENDING_ANCHOR',
+    ANCHORED: 'ANCHORED',
+    ANCHOR_FAILED: 'ANCHOR_FAILED',
+    VERIFIED: 'VERIFIED',
+  },
+}));
+
 const { detectAnomaly } = await import('../src/modules/anomaly/anomaly.service.js');
 const { resolveTelemetryThresholdsForShipment } = await import(
   '../src/modules/telemetry/telemetryThreshold.service.js'

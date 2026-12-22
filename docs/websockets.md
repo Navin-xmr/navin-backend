@@ -99,6 +99,8 @@ interface AnomalyAlertPayload {
     | 'TEMPERATURE_BELOW_MIN'
     | 'HUMIDITY_EXCEEDED'
     | 'HUMIDITY_BELOW_MIN'
+    | 'SHOCK_EVENT'
+    | 'GPS_LOST'
     | 'BATTERY_LOW';
   severity: 'LOW' | 'MEDIUM' | 'HIGH';
   message: string;

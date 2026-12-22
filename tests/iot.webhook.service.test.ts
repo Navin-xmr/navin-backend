@@ -71,7 +71,7 @@ describe('processIotWebhook', () => {
     expect(pushAlertJob).not.toHaveBeenCalled();
   });
 
-  it('emits anomaly event and queues alert when anomaly is detected', async () => {
+  it('delegates anomaly detection to the shared detector without emitting directly', async () => {
     const createTelemetryRecord = jest.fn(async () => ({
       _id: { toString: () => 'telemetry-2' },
       shipmentId: { toString: () => payload.shipmentId },
@@ -79,6 +79,9 @@ describe('processIotWebhook', () => {
       humidity: payload.humidity,
       batteryLevel: payload.batteryLevel,
       timestamp: payload.timestamp,
+      shockMagnitude: 3.5,
+      latitude: payload.latitude,
+      longitude: payload.longitude,
     }));
     const detectTelemetryAnomalies = jest.fn(async () => ({
       isAnomaly: true,
@@ -117,8 +120,19 @@ describe('processIotWebhook', () => {
     await processIotWebhook(payload as any);
     await new Promise(resolve => setTimeout(resolve, 50));
 
-    expect(emitAnomalyDetected).toHaveBeenCalledTimes(1);
-    expect(pushAlertJob).toHaveBeenCalledTimes(1);
+    expect(detectTelemetryAnomalies).toHaveBeenCalledTimes(1);
+    expect(detectTelemetryAnomalies).toHaveBeenCalledWith(
+      'telemetry-2',
+      payload.shipmentId,
+      payload.temperature,
+      payload.humidity,
+      payload.batteryLevel,
+      3.5,
+      payload.latitude,
+      payload.longitude
+    );
+    expect(emitAnomalyDetected).not.toHaveBeenCalled();
+    expect(pushAlertJob).not.toHaveBeenCalled();
   });
 
   it('propagates telemetry creation failures', async () => {

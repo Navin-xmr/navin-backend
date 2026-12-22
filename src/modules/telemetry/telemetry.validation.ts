@@ -47,6 +47,7 @@ const BulkTelemetryItemSchema = z.object({
   batteryLevel: z.number().min(0).max(100),
   timestamp: z.coerce.date(),
   sensorId: z.string().trim().optional(),
+  shockMagnitude: z.number().min(0).optional(),
 });
 
 /**
