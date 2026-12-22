@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   details and never call `sendTransaction` (#1016).
 - Strict Soroban primitive schemas for `u64`, `i128`, `Address`, `BytesN<32>`, `Symbol`,
   milestone vectors and contract enums, including 7-decimal amount documentation (#1015).
+- ScVal encoder/decoder round-trip tests for all supported argument types and u64/i128 boundaries (#1011).
 - A Stellar quickstart Compose harness and nightly workflow for adapter contract deployment
   smoke tests from navin-contracts WASM (#1013).
 - Soroban `getEvents` topic and contract filtering for the event-stream indexer (#1014).

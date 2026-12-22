@@ -6,6 +6,8 @@ Soroban / Stellar integration abstracted behind a port (`ChainAdapter`) with mul
 
 **Port types** (`types.ts`): Defines the contract — `anchorEvent()`, `releaseEscrow()`, `streamEvents()`, and optional ledger queries.
 
+**ScVal conversion** (`encoders.ts`, `decoders.ts`): Validates contract argument values before encoding. `u64` and `i128` values use decimal strings at API boundaries; `i128` strings are integer stroops, so conversion never passes through a floating-point number.
+
 **Factory** (`factory.ts`): Config-driven selection of adapter implementation. Domain modules depend only on port + factory, never on implementations.
 
 **Implementations**:

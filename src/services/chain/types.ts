@@ -15,6 +15,7 @@
  * `releaseEscrow()`. A resolved promise means the transaction is confirmed.
  */
 import type { ErrorCode } from '../../shared/http/errors.js';
+import { SHIPMENT_STATUSES } from '../../shared/types/chain.js';
 import type {
   AddCarrierArgs,
   AddCarrierToWhitelistArgs,
@@ -193,20 +194,9 @@ export type ChainReadResult<T> = T & { simulated: boolean };
  */
 export type ChainShipmentId = bigint;
 
-/**
- * `ShipmentStatus` unit variants from the shipment contract ABI. Defined here
- * until the v2 contract types land in src/shared/types/chain.ts (P11-05).
- */
-export const CHAIN_SHIPMENT_STATUSES = [
-  'Created',
-  'InTransit',
-  'AtCheckpoint',
-  'PartiallyDelivered',
-  'Delivered',
-  'Disputed',
-  'Cancelled',
-] as const;
-export type ChainShipmentStatus = (typeof CHAIN_SHIPMENT_STATUSES)[number];
+/** `ShipmentStatus` unit variants mirrored from the canonical chain schema. */
+export const CHAIN_SHIPMENT_STATUSES = SHIPMENT_STATUSES;
+export type ChainShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 
 /**
  * `Shipment` struct as decoded from `get_shipment`: field names are the

@@ -173,3 +173,17 @@ export async function pushStellarAnchorJob(data: {
     },
   });
 }
+
+export async function pushStellarProofAnchorJob(data: {
+  shipmentId: string;
+  dataHash: string;
+  canonicalPayload: Record<string, unknown>;
+}): Promise<void> {
+  await getTransactionQueue().add('anchor_proof', data, {
+    jobId: `proof-${data.shipmentId}-${data.dataHash}`,
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 2000 },
+    removeOnComplete: true,
+    removeOnFail: false,
+  });
+}

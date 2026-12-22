@@ -12,8 +12,14 @@ export interface IMilestone {
 
 export interface IDeliveryProof {
   url: string;
-  recipientSignatureName: string;
+  recipientSignatureName?: string;
+  notes?: string;
   uploadedAt: Date;
+  canonicalPayload?: Record<string, unknown>;
+  dataHash?: string;
+  txHash?: string;
+  ledger?: number;
+  anchorStatus?: 'pending' | 'anchored';
 }
 
 export type DisputeType =
