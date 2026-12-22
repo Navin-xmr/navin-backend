@@ -66,6 +66,8 @@ jest.unstable_mockModule('../src/modules/shipments/shipmentsEta.cache.js', () =>
 jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.repo.js', () => ({
   shipmentChainIdRepository: {
     read: jest.fn<() => Promise<null>>().mockResolvedValue(null),
+    allocate: jest.fn(),
+    recordAnchor: jest.fn(),
   },
 }));
 

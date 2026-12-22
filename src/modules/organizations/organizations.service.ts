@@ -3,6 +3,7 @@ import { ErrorCodes } from '../../shared/http/errors.js';
 import * as organizationsRepo from './organizations.repo.js';
 import type { IOrganization } from '../../shared/types/user.js';
 import { UserRole } from '../../shared/constants/index.js';
+import { offsetMeta, type OffsetMeta } from '../../shared/utils/pagination.js';
 import { provisionCompanyRole } from '../../services/chain/rbac.service.js';
 
 export async function createOrganizationService(
@@ -39,12 +40,16 @@ export async function createOrganizationService(
   return org;
 }
 
-export async function listOrganizationsService(callerRole: string): Promise<IOrganization[]> {
+export async function listOrganizationsService(
+  callerRole: string,
+  params: { page?: number; limit?: number } = {}
+): Promise<{ data: IOrganization[]; meta: OffsetMeta }> {
   if (callerRole !== UserRole.SUPER_ADMIN) {
     throw new AppError(403, 'Only SUPER_ADMIN can list all organizations', ErrorCodes.FORBIDDEN);
   }
 
-  return organizationsRepo.listOrganizations();
+  const { data, total, page, limit } = await organizationsRepo.listOrganizations(params);
+  return { data, meta: offsetMeta(page, limit, total) };
 }
 
 export async function getOrganizationService(params: {
