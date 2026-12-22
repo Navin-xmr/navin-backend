@@ -13,7 +13,7 @@ const PROOF_HASH = '3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c
 
 const updatePaymentStatusMock = jest.fn();
 const emitPaymentStatusChangeMock = jest.fn();
-const dispatchAlertMock = jest.fn();
+const pushAlertJobMock = jest.fn();
 
 await jest.unstable_mockModule('../src/modules/payments/payments.repo.js', () => ({
   updatePaymentStatus: updatePaymentStatusMock,
@@ -21,8 +21,8 @@ await jest.unstable_mockModule('../src/modules/payments/payments.repo.js', () =>
 await jest.unstable_mockModule('../src/infra/socket/io.js', () => ({
   emitPaymentStatusChange: emitPaymentStatusChangeMock,
 }));
-await jest.unstable_mockModule('../src/services/queue.service.js', () => ({
-  dispatchAlert: dispatchAlertMock,
+await jest.unstable_mockModule('../src/infra/redis/queue.js', () => ({
+  pushAlertJob: pushAlertJobMock,
 }));
 
 const { reconcileEscrowEvent, applyReconciliation, stroopsTo7Decimal, amountToStroops } =
@@ -218,7 +218,7 @@ describe('applyReconciliation', () => {
         txHash: '22'.repeat(32),
       })
     );
-    expect(dispatchAlertMock).not.toHaveBeenCalled();
+    expect(pushAlertJobMock).not.toHaveBeenCalled();
     expect(result).toBeDefined();
   });
 
@@ -229,7 +229,7 @@ describe('applyReconciliation', () => {
 
     const result = await applyReconciliation(payment, decision);
 
-    expect(dispatchAlertMock).toHaveBeenCalledWith(
+    expect(pushAlertJobMock).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'STATUS_CHANGE',
         shipmentId: payment.shipmentId.toString(),
@@ -246,7 +246,7 @@ describe('applyReconciliation', () => {
 
     const result = await applyReconciliation(payment, decision);
 
-    expect(dispatchAlertMock).not.toHaveBeenCalled();
+    expect(pushAlertJobMock).not.toHaveBeenCalled();
     expect(updatePaymentStatusMock).not.toHaveBeenCalled();
     expect(result).toBe(payment);
   });

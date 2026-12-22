@@ -1,7 +1,7 @@
 import { Worker, type Job } from 'bullmq';
 import { getBullMQConnection } from '../infra/redis/connection.js';
 import { notifyShipmentUsers } from '../infra/notifications/notify.js';
-import type { AlertPayload } from '../services/queue.service.js';
+import type { AlertPayload } from '../infra/redis/queue.js';
 import { logger } from '../shared/logger/logger.js';
 
 /** Persists and fans out a shipment alert through the notification pipeline. */

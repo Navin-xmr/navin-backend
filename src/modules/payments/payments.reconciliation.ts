@@ -19,7 +19,7 @@ import { CHAIN_EVENT_NAMES } from '../../shared/types/chain.js';
 import * as paymentsRepo from './payments.repo.js';
 import { emitPaymentStatusChange } from '../../infra/socket/io.js';
 import type { SettlementStatusPayload } from '../../shared/types/socketEvents.js';
-import { dispatchAlert } from '../../services/queue.service.js';
+import { pushAlertJob } from '../../infra/redis/queue.js';
 
 /** 1 XLM = 10^7 stroops (Stellar native asset, 7 decimals). */
 const STROOPS_PER_XLM = 10_000_000n;
@@ -134,7 +134,7 @@ export async function applyReconciliation(
 ): Promise<IPayment | null> {
   if (!decision.reconciled) {
     if (decision.alert) {
-      await dispatchAlert({
+      await pushAlertJob({
         type: 'STATUS_CHANGE',
         message: decision.alert.message,
         shipmentId: decision.alert.shipmentId,

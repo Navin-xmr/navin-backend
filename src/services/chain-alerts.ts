@@ -5,12 +5,12 @@
  * inspects domain-specific inputs and returns an `AlertPayload` when the
  * threshold is breached, or `null` when everything is healthy. Rules never
  * perform I/O — they are invoked by the indexer / worker / reconciliation
- * layer, which enqueues the returned payload via `dispatchAlert`.
+ * layer, which enqueues the returned payload via `pushAlertJob`.
  *
  * Thresholds are exported constants so they are easy to review and tune.
  * Every rule documents its severity, owner, and runbook link.
  */
-import type { AlertPayload } from './queue.service.js';
+import type { AlertPayload } from '../infra/redis/queue.js';
 
 // ─── Thresholds ──────────────────────────────────────────────────────────────
 

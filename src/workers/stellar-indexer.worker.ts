@@ -38,7 +38,7 @@ import {
 import { startMetricsServer } from '../infra/metrics/metricsServer.js';
 import { logger } from '../shared/logger/logger.js';
 import { enqueueChainWebhookEvent } from '../modules/webhooks/chainWebhook.service.js';
-import { dispatchAlert } from '../services/queue.service.js';
+import { pushAlertJob } from '../infra/redis/queue.js';
 import { IndexerDeadLetterModel } from './indexer-dead-letter.model.js';
 
 export const STELLAR_INDEXER_QUEUE = 'stellar_indexer_queue';
@@ -583,7 +583,7 @@ async function persistMalformedEvent(event: ChainEventDecodeFailure): Promise<vo
   );
 
   try {
-    await dispatchAlert({
+    await pushAlertJob({
       type: 'INDEXER_MALFORMED_EVENT',
       message: `Malformed Stellar event: ${event.error}`,
       cursor: event.cursor,

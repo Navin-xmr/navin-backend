@@ -5,19 +5,39 @@ import type {
   ChainWebhookJobData,
 } from '../../shared/types/chainWebhook.js';
 import { CHAIN_WEBHOOK_RETRY_POLICY } from '../../shared/types/chainWebhook.js';
+import type { AnomalySeverity, AnomalyType } from '../../shared/types/anomaly.js';
 
 type TransactionQueueLike = Pick<Queue, 'add' | 'close' | 'getJobCounts'>;
 type ChainWebhookQueueLike = Pick<Queue<ChainWebhookJobData>, 'add' | 'close'>;
 type ChainWebhookDeadLetterQueueLike = Pick<Queue<ChainWebhookDeadLetterData>, 'add' | 'close'>;
-export type AlertQueuePayload = {
-  shipmentId?: string;
-  type: string;
-  severity?: string;
-  message: string;
-  cursor?: string;
-  contractId?: string;
-};
-type AlertQueueLike = Pick<Queue<AlertQueuePayload>, 'add' | 'close'>;
+/** Every job shape carried by `alert_queue` and consumed by `alert.worker.ts`. */
+export type AlertPayload =
+  | {
+      type:
+        | 'ANOMALY'
+        | 'STATUS_CHANGE'
+        | 'CHAIN_SUBMISSION_FAILURES'
+        | 'CHAIN_SPEC_DRIFT'
+        | 'CHAIN_INDEXER_STALLED'
+        | 'CHAIN_RECONCILIATION_MISMATCH'
+        | 'CHAIN_LOW_BALANCE'
+        | 'CHAIN_DEAD_LETTER_GROWTH';
+      message: string;
+      shipmentId: string;
+    }
+  | {
+      type: AnomalyType;
+      severity: AnomalySeverity;
+      message: string;
+      shipmentId: string;
+    }
+  | {
+      type: 'INDEXER_MALFORMED_EVENT';
+      message: string;
+      cursor: string;
+      contractId: string;
+    };
+type AlertQueueLike = Pick<Queue<AlertPayload>, 'add' | 'close'>;
 let transactionQueue: TransactionQueueLike | null = null;
 let chainWebhookQueue: ChainWebhookQueueLike | null = null;
 let chainWebhookDeadLetterQueue: ChainWebhookDeadLetterQueueLike | null = null;
@@ -50,12 +70,12 @@ export function getAlertQueue(): AlertQueueLike {
   if (!alertQueue) {
     if (isTestEnv()) {
       alertQueue = {
-        add: (async () => ({ id: 'test-alert-job' })) as unknown as Queue<AlertQueuePayload>['add'],
+        add: (async () => ({ id: 'test-alert-job' })) as unknown as Queue<AlertPayload>['add'],
         close: (async () => undefined) as unknown as Queue['close'],
       };
       return alertQueue;
     }
-    alertQueue = new Queue<AlertQueuePayload>('alert_queue', {
+    alertQueue = new Queue<AlertPayload>('alert_queue', {
       connection: getBullMQConnection(),
     });
   }
@@ -145,8 +165,8 @@ export async function disconnectQueueRedis(): Promise<void> {
 }
 
 /** Adds an alert to the BullMQ queue consumed by `alert.worker.ts`. */
-export async function pushAlertJob(anomaly: AlertQueuePayload): Promise<void> {
-  await getAlertQueue().add('alert', anomaly);
+export async function pushAlertJob(alert: AlertPayload): Promise<void> {
+  await getAlertQueue().add('alert', alert);
 }
 
 export async function pushStellarAnchorJob(data: {

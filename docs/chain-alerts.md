@@ -3,8 +3,8 @@
 Alert rules for the Stellar / Soroban chain integration. Rules are defined in
 `src/services/chain-alerts.ts` and tested in `tests/chain-alerts.test.ts`.
 Each rule is a pure function that returns an `AlertPayload` when its threshold
-is breached; the caller enqueues the payload via `dispatchAlert` (see
-`src/services/queue.service.ts`) so the alert worker can process it.
+is breached; the caller enqueues the payload via `pushAlertJob` (see
+`src/infra/redis/queue.ts`) so the alert worker can process it.
 
 All thresholds are exported constants in `src/services/chain-alerts.ts` and can
 be tuned without code changes to the rule logic.

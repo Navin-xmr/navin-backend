@@ -36,7 +36,7 @@ const deadLetterFindMock = jest.fn(() => ({
   }),
 }));
 const deadLetterUpdateOneMock = jest.fn(async () => ({ modifiedCount: 1 }));
-const dispatchAlertMock = jest.fn(async (_payload: { type: string }) => {});
+const pushAlertJobMock = jest.fn(async (_payload: { type: string }) => {});
 const V2_KEY = 'a'.repeat(64);
 const v2Envelope = {
   schema_version: 2 as const,
@@ -84,8 +84,10 @@ await jest.unstable_mockModule('../src/workers/indexer-dead-letter.model.js', ()
     updateOne: deadLetterUpdateOneMock,
   },
 }));
-await jest.unstable_mockModule('../src/services/queue.service.js', () => ({
-  dispatchAlert: dispatchAlertMock,
+await jest.unstable_mockModule('../src/infra/redis/queue.js', () => ({
+  pushAlertJob: pushAlertJobMock,
+  getTransactionQueue: jest.fn(),
+  pushChainWebhookJob: jest.fn(async () => undefined),
 }));
 
 const {
@@ -126,7 +128,7 @@ describe('stellar indexer worker - event driven', () => {
       }),
     }));
     deadLetterUpdateOneMock.mockClear();
-    dispatchAlertMock.mockClear();
+    pushAlertJobMock.mockClear();
   });
 
   const makeAdapter = (
@@ -180,7 +182,7 @@ describe('stellar indexer worker - event driven', () => {
         status: 'pending',
       })
     );
-    expect(dispatchAlertMock).toHaveBeenCalledWith(
+    expect(pushAlertJobMock).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'INDEXER_MALFORMED_EVENT',
         cursor: malformed.cursor,
