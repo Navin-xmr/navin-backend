@@ -2,13 +2,10 @@
 extends:
   - recommended
 rules:
-  # Express mounts `GET /api/auth/api-keys/:organizationId` and
-  # `DELETE /api/auth/api-keys/:apiKeyId` (src/modules/auth/auth.routes.ts).
-  # Both deprecated aliases must keep their distinct parameter names to stay
-  # backward compatible, but OpenAPI considers same-shape templates identical,
-  # so the two operations are documented as separate path items (#628).
-  # Downgraded to a warning: the API surface report stays fully aligned.
-  no-identical-paths: warn
+  # Resolved (#1213 / P18-18): the two deprecated auth api-keys aliases now
+  # share a single path item (`/api/auth/api-keys/{id}`) with GET and DELETE
+  # operations, eliminating the no-identical-paths collision.
+  no-identical-paths: error
 
   # ── P7-19 triage of lint_output.txt (#697) ──────────────────────────────
   # The full warning list was captured in lint_output.txt before P7-18
@@ -47,10 +44,9 @@ rules:
   # two overlap on `estimatedArrival`. Adding a discriminator would be a
   # breaking schema change for any consumer that parses the response.
   no-illogical-composition-keywords: off
-  # no-ambiguous-paths — WAIVED. Same root cause as no-identical-paths: the
-  # two deprecated auth api-keys aliases (`/api/auth/api-keys/{organizationId}`
-  # and `/api/auth/api-keys/{apiKeyId}`) have the same shape and differing
-  # parameter names. Documented together per #628.
+  # no-ambiguous-paths — resolved alongside no-identical-paths in #1213 by
+  # merging the deprecated auth api-keys aliases into one `/{id}` path item;
+  # kept off defensively as no ambiguous paths remain.
   no-ambiguous-paths: off
 
   # no-unused-components — WAIVED. Two components are defined but unreferenced:

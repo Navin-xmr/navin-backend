@@ -23,6 +23,7 @@ export default {
     '**/__tests__/**/*.test.ts',
     '**/src/modules/**/!(*.model)*.test.ts',
   ],
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/src/modules/__template__/'],
   collectCoverageFrom: [
     'src/**/*.ts',
     '!src/**/*.d.ts',
@@ -33,6 +34,7 @@ export default {
     '!src/infra/mongo/connection.ts',
     '!src/infra/redis/connection.ts',
     '!src/infra/socket/io.ts',
+    '!src/modules/__template__/**',
   ],
   coverageDirectory: 'coverage',
   coverageThreshold: {

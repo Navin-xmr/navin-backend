@@ -21,8 +21,8 @@ info:
 
     ### API key (`apiKeyAuth`)
     Machine / IoT clients authenticate with the `x-api-key` header on selected webhook
-    endpoints (notably `POST /api/webhooks/iot`). API keys are managed under `/api/auth/api-keys`
-    by ADMIN / SUPER_ADMIN users.
+    endpoints (notably `POST /api/webhooks/iot`). API keys are managed under `/api/company/api-keys`
+    by ADMIN / SUPER_ADMIN users (`/api/auth/api-keys` routes are deprecated aliases).
 
     ### Stellar webhook signature (`stellarSignature`)
     `POST /api/webhooks/stellar` requires an HMAC-SHA256 digest in `x-stellar-signature`,
@@ -2817,14 +2817,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/auth/api-keys/{organizationId}:
+  /api/auth/api-keys/{id}:
     get:
       operationId: api_keys_get_auth_api_keys_id
-      summary: List API keys for an organization
+      summary: List API keys for an organization (deprecated alias)
       description: >-
         Deprecated alias of `GET /api/company/api-keys`. Returns all active API
         keys for the specified organization (without exposing the raw keys).
-        Requires JWT auth plus ADMIN or SUPER_ADMIN role.
+        Requires JWT auth plus ADMIN or SUPER_ADMIN role. The `{id}` path
+        parameter is interpreted as the organization ID for this operation.
       tags:
         - API Keys
       security:
@@ -2832,7 +2833,7 @@ paths:
       x-required-role: [ADMIN, SUPER_ADMIN]
       parameters:
         - in: path
-          name: organizationId
+          name: id
           required: true
           schema:
             type: string
@@ -2878,14 +2879,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/auth/api-keys/{apiKeyId}:
     delete:
       operationId: api_keys_delete_auth_api_keys_id
-      summary: Revoke an API key
+      summary: Revoke an API key (deprecated alias)
       description: >-
         Deprecated alias of `DELETE /api/company/api-keys/{apiKeyId}`.
         Deactivates an API key, preventing it from being used for
         authentication. Requires JWT auth plus ADMIN or SUPER_ADMIN role.
+        The `{id}` path parameter is interpreted as the API key ID for this
+        operation.
       tags:
         - API Keys
       security:
@@ -2893,7 +2895,7 @@ paths:
       x-required-role: [ADMIN, SUPER_ADMIN]
       parameters:
         - in: path
-          name: apiKeyId
+          name: id
           required: true
           schema:
             type: string
