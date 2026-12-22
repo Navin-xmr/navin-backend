@@ -124,7 +124,7 @@ describe('errorMiddleware', () => {
           details: [
             {
               path: 'email',
-              code: 'invalid_string',
+              code: 'invalid_format',
             },
           ],
         },

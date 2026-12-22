@@ -13,8 +13,8 @@ export function validateRequest(input: ValidationSchemas): RequestHandler {
   return (req, _res, next) => {
     try {
       if (input.body) req.body = input.body.parse(req.body);
-      if (input.query) req.query = input.query.parse(req.query);
-      if (input.params) req.params = input.params.parse(req.params);
+      if (input.query) req.query = input.query.parse(req.query) as typeof req.query;
+      if (input.params) req.params = input.params.parse(req.params) as typeof req.params;
       next();
     } catch (error) {
       if (error instanceof ZodError) {
