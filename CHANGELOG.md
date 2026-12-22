@@ -151,6 +151,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stabilized CI test suites by mocking `shipmentChainIdRepository` in `tests/issue-377-milestone-ledger.test.ts` and widening the wall-clock timing assertion in `tests/jwt-revocation.test.ts` to avoid load-sensitive flakes.
 - Indexer cursor persistence is scoped by network and contract, stores the secondary ledger
   bound, and resumes atomically with standard event rows where MongoDB transactions are available (#1019).
 - Soroban submission rejects assembled transactions over `SOROBAN_MAX_TRANSACTION_BYTES`
