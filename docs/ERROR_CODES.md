@@ -32,6 +32,7 @@ All error codes follow the naming convention: `ERR_<DOMAIN>_<DESCRIPTION>` or `E
 | **409**     | `ERR_DUPLICATE_KEY`               | Unique constraint violation                                              | `POST /api/auth/signup`, `POST /api/users`                       | Email already registered, duplicate field value                              |
 | **429**     | `ERR_RATE_LIMIT_EXCEEDED`         | Too many requests (rate limit exceeded)                                  | OTP / SMS endpoints (e.g. resend), throttled routes              | Retry only after the delay indicated by the `Retry-After` response header    |
 | **500**     | `ERR_INTERNAL_SERVER_ERROR`       | Unhandled server error                                                   | All endpoints                                                    | Unexpected error in backend processing                                       |
+| **503**     | `ERR_NOTIFICATIONS_SMS_NOT_CONFIGURED` | SMS provider is not configured | `POST /api/notifications/phone/send-otp` | Twilio credentials missing in production |
 | **502**     | `ERR_EVENTS_POLL_FAILED`          | Redis event store unavailable                                            | `GET /api/events/poll`                                           | Redis read failure during polling fallback                                   |
 
 ## Error Response Format

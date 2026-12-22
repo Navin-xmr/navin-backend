@@ -1,3 +1,4 @@
+import { isValidObjectId } from 'mongoose';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import * as ledgerRepo from './ledger.repo.js';
 import type { LedgerBlockInput } from './ledger.repo.js';
@@ -5,6 +6,8 @@ import { MilestoneEvent } from '../../shared/types/shipment.js';
 import { logger } from '../../shared/logger/logger.js';
 import { config } from '../../config/index.js';
 import { getChainAdapter } from '../../services/chain/factory.js';
+import * as paymentsRepo from '../payments/payments.repo.js';
+import { Shipment } from '../shipments/shipments.model.js';
 import type {
   ReadContractVersionResult,
   ReadEscrowBalanceResult,
@@ -182,7 +185,8 @@ export async function getShipmentStatusService(
 
 /**
  * Read the settlement record for a payment.
- * Combines the DB payment record with the on-chain escrow balance.
+ * Combines the on-chain escrow balance with the status of the payment's shipment.
+ * @throws {AppError} 404 when the payment or its linked shipment does not exist.
  */
 export async function getSettlementRecordService(
   paymentId: string,
@@ -199,9 +203,22 @@ export async function getSettlementRecordService(
       ErrorCodes.CHAIN_UNKNOWN
     );
   }
+
+  const payment = isValidObjectId(paymentId)
+    ? await paymentsRepo.getPaymentById(paymentId)
+    : null;
+  if (!payment) {
+    throw new AppError(404, 'Payment not found', ErrorCodes.PAYMENT_NOT_FOUND);
+  }
+  if (!payment.shipmentId || !(await Shipment.exists({ _id: payment.shipmentId }))) {
+    throw new AppError(404, 'Shipment not found for payment', ErrorCodes.SHIPMENT_NOT_FOUND);
+  }
+
+  // Escrow and anchor submissions address shipments by their ObjectId string.
+  const shipmentId = payment.shipmentId.toString();
   const [escrowBalance, shipmentStatus] = await Promise.all([
     adapter.readEscrowBalance({ payment_id: paymentId }),
-    adapter.readShipmentStatus({ shipment_id: paymentId }),
+    adapter.readShipmentStatus({ shipment_id: shipmentId }),
   ]);
 
   return {

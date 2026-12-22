@@ -1,6 +1,7 @@
 import '../loadEnv.js';
 import { Worker, Job } from 'bullmq';
 import { connectMongo } from '../infra/mongo/connection.js';
+import { getBullMQConnection } from '../infra/redis/connection.js';
 import { config } from '../config/index.js';
 import { getChainActorAddress, getChainAdapter } from '../services/chain/factory.js';
 import {
@@ -156,10 +157,7 @@ async function startWorker() {
     'transaction_queue',
     processStellarAnchor,
     {
-      connection: {
-        host: new URL(config.redisUrl).hostname,
-        port: parseInt(new URL(config.redisUrl).port || '6379'),
-      },
+      connection: getBullMQConnection(),
       concurrency: 5, // Safe: the adapter serializes submissions per signing account
     }
   );
