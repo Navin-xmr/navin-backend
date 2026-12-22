@@ -53,7 +53,19 @@ jest.unstable_mockModule('../src/shared/utils/auditLog.js', () => ({
   auditLog: jest.fn(),
 }));
 
-jest.unstable_mockModule('../src/modules/analytics/analytics.cache.js', () => ({
+const pushStellarProofAnchorJobMock = jest
+  .fn<(...args: unknown[]) => Promise<void>>()
+  .mockResolvedValue(undefined);
+
+jest.unstable_mockModule('../src/infra/redis/queue.js', () => ({
+  pushAlertJob: jest.fn(),
+  pushStellarAnchorJob: jest.fn(),
+  pushStellarProofAnchorJob: pushStellarProofAnchorJobMock,
+  getTransactionQueue: jest.fn(),
+  getRedisClient: jest.fn(),
+}));
+
+jest.unstable_mockModule('../src/shared/cache/analyticsCache.js', () => ({
   invalidateAnalyticsPerformanceCache: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }));
 
@@ -200,7 +212,7 @@ describe('Ledger block creation on lifecycle events', () => {
     expect(callArg?.metadata).toMatchObject({ previousStatus: 'CREATED' });
   });
 
-  it('proof upload creates a PROOF_SUBMITTED ledger block', async () => {
+  it('proof upload queues a PROOF_SUBMITTED anchor job with a verifiable canonical payload', async () => {
     const mockFile = multerFile();
 
     findByIdMock.mockResolvedValue({
@@ -213,14 +225,18 @@ describe('Ledger block creation on lifecycle events', () => {
       notes: 'Delivered',
     });
 
-    expect(createLedgerBlockMock).toHaveBeenCalledWith(
+    expect(pushStellarProofAnchorJobMock).toHaveBeenCalledWith(
       expect.objectContaining({
         shipmentId: 'ship-1',
-        milestoneEvent: 'PROOF_SUBMITTED',
         dataHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        canonicalPayload: expect.objectContaining({
+          shipmentId: 'ship-1',
+          event: 'PROOF_SUBMITTED',
+        }),
       })
     );
-    expectVerifiableCanonicalPayload(ledgerCallFor('PROOF_SUBMITTED'));
+    const jobArg = pushStellarProofAnchorJobMock.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(generateDataHash(jobArg.canonicalPayload)).toBe(jobArg.dataHash);
   });
 
   it('settlement initiation creates a SETTLEMENT_INITIATED ledger block', async () => {

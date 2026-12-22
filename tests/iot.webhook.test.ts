@@ -86,6 +86,7 @@ describe('POST /api/webhooks/iot', () => {
     await jest.unstable_mockModule('../src/infra/redis/queue.js', () => ({
       pushAlertJob: jest.fn(),
       pushStellarAnchorJob: mockPushStellarAnchorJob,
+      pushStellarProofAnchorJob: jest.fn(),
       getTransactionQueue: jest.fn(),
       getRedisClient: jest.fn(),
     }));

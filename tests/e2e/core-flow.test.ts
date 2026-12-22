@@ -83,6 +83,7 @@ describe('E2E: Shipment Lifecycle (Hash and Emit Pipeline)', () => {
 
     await jest.unstable_mockModule('../../src/infra/redis/queue.js', () => ({
       pushStellarAnchorJob: mockPushStellarAnchorJob,
+      pushStellarProofAnchorJob: jest.fn(),
       pushAlertJob: jest.fn(() => Promise.resolve()),
       getTransactionQueue: jest.fn(),
       getRedisClient: jest.fn(),

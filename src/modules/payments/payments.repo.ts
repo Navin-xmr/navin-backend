@@ -146,7 +146,10 @@ export async function getPaymentsByOrganization(
         nextCursor = last._id.toString();
       } else {
         nextCursor = Buffer.from(
-          JSON.stringify({ v: (last as Record<string, unknown>)[sortBy], id: last._id.toString() }),
+          JSON.stringify({
+            v: (last as unknown as Record<string, unknown>)[sortBy],
+            id: last._id.toString(),
+          }),
           'utf8'
         ).toString('base64url');
       }

@@ -171,6 +171,34 @@
         { "name": "company", "type": "Address" },
         { "name": "carrier", "type": "Address" }
       ]
+    },
+    "deposit_escrow": {
+      "auth": "from",
+      "inputs": [
+        { "name": "from", "type": "Address" },
+        { "name": "shipment_id", "type": "u64" },
+        { "name": "amount", "type": "i128" }
+      ],
+      "errors": {
+        "ShipmentNotFound": 4,
+        "EscrowLocked": 7,
+        "InsufficientFunds": 8,
+        "InvalidAmount": 14
+      }
+    },
+    "record_milestone": {
+      "auth": "carrier",
+      "inputs": [
+        { "name": "carrier", "type": "Address" },
+        { "name": "shipment_id", "type": "u64" },
+        { "name": "checkpoint", "type": "Symbol" },
+        { "name": "data_hash", "type": "BytesN<32>" }
+      ],
+      "errors": {
+        "Unauthorized": 3,
+        "ShipmentNotFound": 4,
+        "InvalidHash": 6
+      }
     }
   },
   "enums": {

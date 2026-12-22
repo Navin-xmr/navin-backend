@@ -11,7 +11,10 @@ import {
   generatePhotoKey,
   generateDisputeEvidenceKey,
 } from '../../services/storage/keyGenerator.js';
+import { UserModel } from '../users/users.model.js';
 import { emitStatusUpdate } from '../../infra/socket/io.js';
+import { Anomaly } from '../anomaly/anomaly.model.js';
+import { Telemetry } from '../telemetry/telemetry.model.js';
 import { TelemetryAnchorStatus } from '../../shared/types/telemetry.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import {
@@ -667,12 +670,16 @@ export const updateShipmentStatusService = async (
     }
   }
 
-  shipment.milestones.push(milestone);
-
   if (shipment.contractShipmentId !== undefined && checkpointByStatus[status]) {
-    if (!milestone.walletAddress && actor?.walletAddress) milestone.walletAddress = actor.walletAddress;
+    if (!milestone.walletAddress && actor?.walletAddress) {
+      milestone.walletAddress = actor.walletAddress;
+    }
     if (!milestone.walletAddress) {
-      throw new AppError(422, 'Reporter wallet address is required for an on-chain milestone', ErrorCodes.CHAIN_UNAUTHORIZED);
+      throw new AppError(
+        422,
+        'Reporter wallet address is required for an on-chain milestone',
+        ErrorCodes.CHAIN_UNAUTHORIZED
+      );
     }
     const checkpoint = checkpointByStatus[status] as string;
     if (!/^[A-Za-z0-9_]{1,32}$/.test(checkpoint)) {
@@ -680,17 +687,28 @@ export const updateShipmentStatusService = async (
     }
     const adapter = getChainAdapter();
     if (!adapter.recordMilestone) {
-      throw new AppError(503, 'Chain adapter does not support milestones', ErrorCodes.CHAIN_UNKNOWN);
+      throw new AppError(
+        503,
+        'Chain adapter does not support milestones',
+        ErrorCodes.CHAIN_UNKNOWN
+      );
     }
     const receipt = await adapter.recordMilestone({
       carrier: milestone.walletAddress,
       shipment_id: shipment.contractShipmentId,
       checkpoint,
-      data_hash: generateDataHash({ shipmentId: id, status, timestamp: milestone.timestamp.toISOString() }),
+      data_hash: generateDataHash({
+        shipmentId: id,
+        status,
+        timestamp: milestone.timestamp.toISOString(),
+      }),
     });
     milestone.chainTxHash = receipt.txHash;
     milestone.chainLedger = receipt.ledger;
+    simulated = receipt.simulated;
   }
+
+  shipment.milestones.push(milestone);
 
   await shipment.save();
   await invalidateAnalyticsPerformanceCache();

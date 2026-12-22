@@ -44,7 +44,12 @@ jest.unstable_mockModule('../../../infra/redis/tokenBlocklist.js', () => ({
   isValidJti: jest.fn(),
 }));
 
-// Mock auth.service for verifyToken
+// Mock shared token verification (moved out of auth.service.js in #1217)
+jest.unstable_mockModule('../../../shared/security/tokenVerification.js', () => ({
+  verifyToken: jest.fn(),
+}));
+
+// Mock auth.service for backward compatibility
 jest.unstable_mockModule('../../auth/auth.service.js', () => ({
   verifyToken: jest.fn(),
   signup: jest.fn(),
@@ -65,7 +70,7 @@ jest.unstable_mockModule('../../../services/email.service.js', () => createEmail
 // Dynamic imports after mocks are set up
 // ---------------------------------------------------------------------------
 const { updateCurrentUser, deleteCurrentUser } = await import('../users.service.js');
-const { verifyToken } = await import('../../auth/auth.service.js');
+const { verifyToken } = await import('../../../shared/security/tokenVerification.js');
 
 // ---------------------------------------------------------------------------
 // Shared fixtures

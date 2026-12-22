@@ -60,7 +60,11 @@ async function processStellarAnchor(job: Job<AnchorTelemetryJob | AnchorProofJob
     const shipment = await Shipment.findById(shipmentId).lean();
     const uploadedProof = shipment?.deliveryProof;
     if (!shipment || !uploadedProof || uploadedProof.dataHash !== dataHash) {
-      throw new AppError(404, 'Pending proof anchor no longer exists', ErrorCodes.SHIPMENT_NOT_FOUND);
+      throw new AppError(
+        404,
+        'Pending proof anchor no longer exists',
+        ErrorCodes.SHIPMENT_NOT_FOUND
+      );
     }
 
     let receipt =

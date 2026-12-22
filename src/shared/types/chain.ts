@@ -3,7 +3,7 @@
  *
  * ┌──────────────────────────────────────────────────────────────────────┐
  * │ SPEC VERSION : 2.2.0  (see CHAIN_SPEC_VERSION below)                 │
- * │ ABI CHECKSUM : 943067e5a596e3042a3c0b88787191bc94be0f64ec614eea31c0cfbba78d4404 │
+ * │ ABI CHECKSUM : 908d350094a9f9b1b1db0a12b002e1a101fdb671f33c2ad63df6dd6a72fcf354 │
  * │   (SHA-256 of contracts/abi/navin-escrow.abi.json)                   │
  * │                                                                      │
  * │ Generated from: contracts/abi/navin-escrow.abi.json                  │
@@ -43,7 +43,7 @@ export const CHAIN_SPEC_VERSION = '2.2.0' as const;
  * matching bump here and in CHAIN_SPEC_VERSION (AGENTS.md §8).
  */
 export const ABI_CHECKSUM =
-  '943067e5a596e3042a3c0b88787191bc94be0f64ec614eea31c0cfbba78d4404' as const;
+  '908d350094a9f9b1b1db0a12b002e1a101fdb671f33c2ad63df6dd6a72fcf354' as const;
 
 // ─── Soroban primitives ──────────────────────────────────────────────────────
 
@@ -340,7 +340,10 @@ export type ChainFunctionName = (typeof CHAIN_FUNCTIONS)[number];
 
 /** Who must `require_auth()` for each function, per spec. */
 export const CHAIN_FUNCTION_AUTH: Readonly<
-  Record<ChainFunctionName, 'actor' | 'payer' | 'caller' | 'admin' | 'sender' | 'receiver' | 'from' | 'carrier'>
+  Record<
+    ChainFunctionName,
+    'actor' | 'payer' | 'caller' | 'admin' | 'sender' | 'receiver' | 'from' | 'carrier'
+  >
 > = {
   anchor: 'actor',
   init_escrow: 'payer',
@@ -365,11 +368,13 @@ export interface DepositEscrowArgs {
   amount: string;
 }
 
-export const DepositEscrowArgsSchema = z.object({
-  from: AddressSchema,
-  shipment_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-  amount: PositiveI128Schema,
-}).strict();
+export const DepositEscrowArgsSchema = z
+  .object({
+    from: AddressSchema,
+    shipment_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    amount: PositiveI128Schema,
+  })
+  .strict();
 
 /** Current contract record_milestone ABI inputs. */
 export interface RecordMilestoneArgs {
@@ -379,12 +384,14 @@ export interface RecordMilestoneArgs {
   data_hash: string;
 }
 
-export const RecordMilestoneArgsSchema = z.object({
-  carrier: AddressSchema,
-  shipment_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-  checkpoint: SymbolSchema,
-  data_hash: Bytes32HexSchema,
-}).strict();
+export const RecordMilestoneArgsSchema = z
+  .object({
+    carrier: AddressSchema,
+    shipment_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    checkpoint: SymbolSchema,
+    data_hash: Bytes32HexSchema,
+  })
+  .strict();
 
 export const ChainFunctionArgsSchemas = {
   anchor: AnchorArgsSchema,
@@ -669,19 +676,21 @@ export const ShipmentCreatedEventSchema = z
   .strict();
 
 /** topic ["milestone_recorded"] · data (shipment_id, status, data_hash, timestamp, reporter, checkpoint) */
-export const MilestoneRecordedEventSchema = z.object({
-  ...eventEnvelope,
-  name: z.literal(CHAIN_EVENT_NAMES.MILESTONE),
-  topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.MILESTONE)]),
-  data: z.tuple([
-    z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-    z.string().min(1).max(32),
-    Bytes32HexSchema,
-    z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-    AddressSchema,
-    SymbolSchema,
-  ]),
-}).strict();
+export const MilestoneRecordedEventSchema = z
+  .object({
+    ...eventEnvelope,
+    name: z.literal(CHAIN_EVENT_NAMES.MILESTONE),
+    topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.MILESTONE)]),
+    data: eventDataTuple([
+      z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+      z.string().min(1).max(32),
+      Bytes32HexSchema,
+      z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+      AddressSchema,
+      SymbolSchema,
+    ]),
+  })
+  .strict();
 
 /** Runtime validator for the indexer and golden fixtures. */
 export const ChainEventSchema = z.discriminatedUnion('name', [

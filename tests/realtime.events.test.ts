@@ -127,6 +127,7 @@ describe('Real-time Socket.io Events', () => {
     await jest.unstable_mockModule('../src/infra/redis/queue.js', () => ({
       pushAlertJob: jest.fn(),
       pushStellarAnchorJob: jest.fn(),
+      pushStellarProofAnchorJob: jest.fn(),
       getTransactionQueue: jest.fn(),
       getRedisClient: jest.fn(),
     }));

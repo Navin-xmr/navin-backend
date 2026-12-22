@@ -49,7 +49,7 @@ describe('shipment status cache invalidation', () => {
       emitAnomalyDetected: jest.fn(),
     }));
 
-    await jest.unstable_mockModule('../src/modules/analytics/analytics.cache.js', () => ({
+    await jest.unstable_mockModule('../src/shared/cache/analyticsCache.js', () => ({
       invalidateAnalyticsPerformanceCache,
     }));
 

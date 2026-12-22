@@ -126,6 +126,7 @@ describe('POST /api/telemetry/bulk — Socket.io broadcast (example-based)', () 
     await jest.unstable_mockModule('../src/infra/redis/queue.js', () => ({
       pushAlertJob: jest.fn(),
       pushStellarAnchorJob: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      pushStellarProofAnchorJob: jest.fn(),
       getTransactionQueue: jest.fn(),
       getRedisClient: jest.fn(),
     }));
@@ -245,6 +246,7 @@ describe('bulkIngestTelemetry — Property 1: emit count equals item count', () 
     await jest.unstable_mockModule('../src/infra/redis/queue.js', () => ({
       pushAlertJob: jest.fn(),
       pushStellarAnchorJob: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      pushStellarProofAnchorJob: jest.fn(),
       getTransactionQueue: jest.fn(),
       getRedisClient: jest.fn(),
     }));
@@ -353,6 +355,7 @@ describe('bulkIngestTelemetry — Property 2: emit payload contains all required
     await jest.unstable_mockModule('../src/infra/redis/queue.js', () => ({
       pushAlertJob: jest.fn(),
       pushStellarAnchorJob: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      pushStellarProofAnchorJob: jest.fn(),
       getTransactionQueue: jest.fn(),
       getRedisClient: jest.fn(),
     }));

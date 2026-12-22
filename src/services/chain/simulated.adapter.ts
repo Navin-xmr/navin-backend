@@ -220,7 +220,6 @@ export class SimulatedAdapter implements ChainAdapter {
     return { txHash: hash, ledger, simulated: true };
   }
 
-
   releaseEscrow(input: ReleaseEscrowInput): Promise<EscrowResult> {
     return instrumentSubmission('release_escrow', () => this.doReleaseEscrow(input));
   }

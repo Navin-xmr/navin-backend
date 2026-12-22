@@ -47,7 +47,11 @@ await jest.unstable_mockModule('../src/modules/telemetry/telemetry.model.js', ()
 
 await jest.unstable_mockModule('../src/modules/shipments/shipments.model.js', () => ({
   Shipment: {
-    find: mockShipmentFind,
+    find: (...args: unknown[]) => ({
+      select: () => ({
+        lean: () => mockShipmentFind(...(args as [])),
+      }),
+    }),
     findOne: jest.fn(),
     findById: jest.fn(),
     findByIdAndUpdate: jest.fn(),

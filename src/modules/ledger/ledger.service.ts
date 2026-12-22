@@ -204,9 +204,7 @@ export async function getSettlementRecordService(
     );
   }
 
-  const payment = isValidObjectId(paymentId)
-    ? await paymentsRepo.getPaymentById(paymentId)
-    : null;
+  const payment = isValidObjectId(paymentId) ? await paymentsRepo.getPaymentById(paymentId) : null;
   if (!payment) {
     throw new AppError(404, 'Payment not found', ErrorCodes.PAYMENT_NOT_FOUND);
   }

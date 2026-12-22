@@ -106,10 +106,6 @@ export const ErrorCodes = {
   CHAIN_ROLE_DENIED: 'ERR_CHAIN_ROLE_DENIED',
   /** Contract `InvalidTransition` — dispute/shipment action attempted from the wrong state. */
   CHAIN_INVALID_TRANSITION: 'ERR_CHAIN_INVALID_TRANSITION',
-  /** Contract `EscrowLocked` — escrow is frozen (e.g. by an open dispute). */
-  CHAIN_ESCROW_LOCKED: 'ERR_CHAIN_ESCROW_LOCKED',
-  /** Contract `InsufficientFunds` — escrow balance cannot cover the requested action. */
-  CHAIN_INSUFFICIENT_FUNDS: 'ERR_CHAIN_INSUFFICIENT_FUNDS',
   /** Contract `ContractPaused` — the contract is paused by an emergency admin switch. */
   CHAIN_CONTRACT_PAUSED: 'ERR_CHAIN_CONTRACT_PAUSED',
   /** Contract `TokenTransferFailed` — the underlying token transfer/mint failed. */

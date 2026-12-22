@@ -19,6 +19,9 @@ import { Shipment } from '../shipments/shipments.model.js';
 import { amountToStroops } from './payments.reconciliation.js';
 
 function amountToStroopsString(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new AppError(422, 'Amount must be a positive number', ErrorCodes.CHAIN_INVALID_AMOUNT);
+  }
   const value = amount.toString().toLowerCase();
   const [coefficient, exponentText] = value.split('e');
   const exponent = Number(exponentText ?? 0);
@@ -28,9 +31,13 @@ function amountToStroopsString(amount: number): string {
   if (scale > 7) {
     const divisor = 10n ** BigInt(scale - 7);
     if (digits % divisor !== 0n) {
-      throw new AppError(422, 'Amount exceeds the token precision of 7 decimals', ErrorCodes.CHAIN_INVALID_AMOUNT);
+      throw new AppError(
+        422,
+        'Amount exceeds the token precision of 7 decimals',
+        ErrorCodes.CHAIN_INVALID_AMOUNT
+      );
     }
-    return (digits / divisor * 10_000_000n).toString();
+    return (digits / divisor).toString();
   }
   return (digits * 10n ** BigInt(7 - scale)).toString();
 }
@@ -56,14 +63,26 @@ export async function createPaymentService(input: CreatePaymentInput & { organiz
   let stellarTxLedger: number | undefined;
   if (input.chainShipmentId !== undefined) {
     if (token !== 'XLMN') {
-      throw new AppError(422, 'Escrow deposits require the configured 7-decimal XLMN token', ErrorCodes.CHAIN_INVALID_AMOUNT);
+      throw new AppError(
+        422,
+        'Escrow deposits require the configured 7-decimal XLMN token',
+        ErrorCodes.CHAIN_INVALID_AMOUNT
+      );
     }
     if (!input.payerAddress) {
-      throw new AppError(422, 'payerAddress is required to fund escrow', ErrorCodes.CHAIN_UNAUTHORIZED);
+      throw new AppError(
+        422,
+        'payerAddress is required to fund escrow',
+        ErrorCodes.CHAIN_UNAUTHORIZED
+      );
     }
     const adapter = getChainAdapter();
     if (!adapter.depositEscrow) {
-      throw new AppError(503, 'Chain adapter does not support escrow deposits', ErrorCodes.CHAIN_UNKNOWN);
+      throw new AppError(
+        503,
+        'Chain adapter does not support escrow deposits',
+        ErrorCodes.CHAIN_UNKNOWN
+      );
     }
     const receipt = await adapter.depositEscrow({
       from: input.payerAddress,

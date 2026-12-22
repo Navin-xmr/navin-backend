@@ -45,7 +45,10 @@ describe('chain drift gate (#1080)', () => {
       f,
       fs
         .readFileSync(f, 'utf8')
-        .replace(/'update_status',[\r\n]+\s*\] as const/, "'update_status', 'refund'] as const")
+        .replace(
+          /'record_milestone',[\r\n]+\s*\] as const/,
+          "'record_milestone', 'refund'] as const"
+        )
     );
     expect(checkChainDrift(dir).join('\n')).toMatch(/"refund" is missing/);
   });

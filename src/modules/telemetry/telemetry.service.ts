@@ -202,9 +202,7 @@ export async function bulkIngestTelemetry(items: BulkTelemetryItem[]) {
   // ── 1. Resolve shipmentIds for sensor-only items via a single $in query ──────
   const unresolvedSensorIds = [
     ...new Set(
-      items
-        .filter(item => !item.shipmentId && item.sensorId)
-        .map(item => item.sensorId as string)
+      items.filter(item => !item.shipmentId && item.sensorId).map(item => item.sensorId as string)
     ),
   ];
 
@@ -219,8 +217,7 @@ export async function bulkIngestTelemetry(items: BulkTelemetryItem[]) {
 
     for (const shipment of shipments) {
       const sid = (shipment.offChainMetadata as Record<string, unknown>)?.sensorId as
-        | string
-        | undefined;
+        string | undefined;
       if (sid) sensorToShipmentId.set(sid, shipment._id.toString());
     }
   }
@@ -234,6 +231,7 @@ export async function bulkIngestTelemetry(items: BulkTelemetryItem[]) {
     latitude: number;
     longitude: number;
     batteryLevel: number;
+    shockMagnitude?: number;
     timestamp: Date;
     dataHash: string;
     anchorStatus: TelemetryAnchorStatus;

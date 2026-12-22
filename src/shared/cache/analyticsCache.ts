@@ -19,13 +19,7 @@ export async function invalidateAnalyticsPerformanceCache(): Promise<void> {
     const prefix = 'analytics:performance:';
 
     do {
-      const [nextCursor, keys] = await client.scan(
-        cursor,
-        'MATCH',
-        `${prefix}*`,
-        'COUNT',
-        '100'
-      );
+      const [nextCursor, keys] = await client.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', '100');
 
       if (keys.length > 0) {
         await client.del(...keys);

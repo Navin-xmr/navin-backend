@@ -8,17 +8,13 @@
 import { scValToNative, xdr } from '@stellar/stellar-sdk';
 
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
+import { MilestoneVecSchema, RoleSchema } from '../../shared/types/chain.js';
+import type { Milestone, Role } from '../../shared/types/chain.js';
 import {
-  MilestoneVecSchema,
-  RoleSchema,
-} from '../../shared/types/chain.js';
-import type {
-  ChainShipmentRecord,
-  ChainShipmentStatus,
-  Milestone,
-  Role,
-} from '../../shared/types/chain.js';
-import { CHAIN_SHIPMENT_STATUSES } from './types.js';
+  CHAIN_SHIPMENT_STATUSES,
+  type ChainShipmentRecord,
+  type ChainShipmentStatus,
+} from './types.js';
 
 function decodeError(expected: string, value: xdr.ScVal): AppError {
   return new AppError(
@@ -62,10 +58,12 @@ export function decodeSymbol(value: xdr.ScVal): string {
 
 export function decodeMilestoneVec(value: xdr.ScVal): Milestone[] {
   if (value.switch() !== xdr.ScValType.scvVec()) throw decodeError('Vec<(Symbol,u32)>', value);
-  const decoded = value.vec().map(item => {
+  const items = value.vec();
+  if (!items) throw decodeError('Vec<(Symbol,u32)>', value);
+  const decoded = items.map(item => {
     if (item.switch() !== xdr.ScValType.scvVec()) throw decodeError('(Symbol,u32)', item);
     const pair = item.vec();
-    if (pair.length !== 2) throw decodeError('(Symbol,u32)', item);
+    if (!pair || pair.length !== 2) throw decodeError('(Symbol,u32)', item);
     return [decodeSymbol(pair[0]), decodeU32(pair[1])] as const;
   });
   const parsed = MilestoneVecSchema.safeParse(decoded);

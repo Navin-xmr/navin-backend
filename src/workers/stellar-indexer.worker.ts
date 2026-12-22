@@ -517,13 +517,15 @@ async function indexChainEvent(adapter: ChainAdapter, event: ChainEvent): Promis
     metadata.reasonHash = event.data[2];
     metadata.resolvedBy = event.data[3];
     metadata.escrowFrozen = false;
-  } else {
+  } else if (event.name === CHAIN_EVENT_NAMES.ESCROW_FROZEN) {
     milestoneEvent = MilestoneEvent.ESCROW_FROZEN;
     shipmentId = event.data[0];
     metadata.escrowFrozen = true;
     metadata.escrowFreezeReason = event.data[1];
     metadata.frozenBy = event.data[2];
     metadata.frozenAt = event.data[3];
+  } else {
+    return false;
   }
 
   const result = await LedgerBlock.updateOne(
@@ -806,10 +808,16 @@ export async function indexStellarTransactions(
       }
       continue;
     } else if (event.name === CHAIN_EVENT_NAMES.MILESTONE) {
-      const [contractShipmentId, contractStatus, hash, timestamp, reporter, checkpoint] = event.data;
-      const shipment = await Shipment.findOne({ contractShipmentId }).select('_id').lean<{ _id: { toString(): string } }>();
+      const [contractShipmentId, contractStatus, hash, timestamp, reporter, checkpoint] =
+        event.data;
+      const shipment = await Shipment.findOne({ contractShipmentId })
+        .select('_id')
+        .lean<{ _id: { toString(): string } }>();
       if (!shipment) {
-        logger.warn({ contractShipmentId, eventId: event.id }, 'Milestone event has no mapped shipment');
+        logger.warn(
+          { contractShipmentId, eventId: event.id },
+          'Milestone event has no mapped shipment'
+        );
         continue;
       }
       shipmentId = shipment._id.toString();
