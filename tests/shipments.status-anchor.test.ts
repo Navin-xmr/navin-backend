@@ -56,8 +56,8 @@ const updateStatusMock = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 async function loadAnchor() {
   jest.resetModules();
-  await jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.repo.js', () => ({
-    shipmentChainIdRepository: { read: readMock },
+  await jest.unstable_mockModule('../src/modules/shipments/chainShipmentMapping.repo.js', () => ({
+    chainShipmentMappingRepository: { read: readMock },
   }));
   await jest.unstable_mockModule('../src/services/chain/factory.js', () => ({
     getChainAdapter: () => ({ updateStatus: updateStatusMock }),

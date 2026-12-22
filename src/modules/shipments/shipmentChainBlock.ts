@@ -1,6 +1,6 @@
 import { config } from '../../config/index.js';
 import { logger } from '../../shared/logger/logger.js';
-import { shipmentChainIdRepository } from './shipmentChainId.repo.js';
+import { chainShipmentMappingRepository } from './chainShipmentMapping.repo.js';
 
 /**
  * `chain` block of a shipment response (#1002). Lets clients verify a shipment
@@ -27,7 +27,7 @@ export async function buildShipmentChainBlock(
   shipmentId: string
 ): Promise<ShipmentChainBlock | undefined> {
   try {
-    const mapping = await shipmentChainIdRepository.read({
+    const mapping = await chainShipmentMappingRepository.read({
       shipmentId,
       network: config.stellarNetwork,
     });

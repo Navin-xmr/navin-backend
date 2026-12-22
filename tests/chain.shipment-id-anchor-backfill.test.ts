@@ -6,26 +6,24 @@ const ID = new Types.ObjectId();
 const lookup = { shipmentId: ID.toString(), network: 'testnet' } as const;
 const at = new Date('2026-01-02T00:00:00.000Z');
 
-describe('recordShipmentChainAnchor', () => {
+describe('recordChainShipmentAnchor', () => {
   const findOneAndUpdate = jest.fn<(...a: unknown[]) => unknown>();
   const findOne = jest.fn<(...a: unknown[]) => unknown>();
   const lean = <T>(v: T) => ({ lean: async () => v });
 
   async function load() {
     jest.resetModules();
-    await jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.model.js', () => ({
-      ShipmentChainId: { findOneAndUpdate, findOne },
-    }));
     await jest.unstable_mockModule(
-      '../src/modules/shipments/shipmentChainIdSequence.model.js',
+      '../src/modules/shipments/chainShipmentMapping.model.js',
       () => ({
-        ShipmentChainIdSequence: {},
+        ChainShipmentMapping: { findOneAndUpdate, findOne },
+        ChainShipmentIdCounter: {},
       })
     );
     await jest.unstable_mockModule('../src/modules/shipments/shipments.model.js', () => ({
       Shipment: {},
     }));
-    return import('../src/modules/shipments/shipmentChainId.repo.js');
+    return import('../src/modules/shipments/chainShipmentMapping.repo.js');
   }
   beforeEach(() => {
     findOneAndUpdate.mockReset();
@@ -45,7 +43,7 @@ describe('recordShipmentChainAnchor', () => {
       })
     );
     const repo = await load();
-    const m = await repo.recordShipmentChainAnchor(lookup, {
+    const m = await repo.recordChainShipmentAnchor(lookup, {
       txHash: 'h',
       ledger: 3,
       contractId: 'C',
@@ -68,7 +66,7 @@ describe('recordShipmentChainAnchor', () => {
     );
     const repo = await load();
     expect(
-      (await repo.recordShipmentChainAnchor(lookup, { txHash: 'second', ledger: 2 })).txHash
+      (await repo.recordChainShipmentAnchor(lookup, { txHash: 'second', ledger: 2 })).txHash
     ).toBe('first');
   });
 
@@ -77,7 +75,7 @@ describe('recordShipmentChainAnchor', () => {
     findOne.mockReturnValue(lean(null));
     const repo = await load();
     await expect(
-      repo.recordShipmentChainAnchor(lookup, { txHash: 'h', ledger: 1 })
+      repo.recordChainShipmentAnchor(lookup, { txHash: 'h', ledger: 1 })
     ).rejects.toMatchObject({
       statusCode: 404,
     });
@@ -112,8 +110,8 @@ describe('backfillShipmentChainIds', () => {
         }),
       },
     }));
-    await jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.repo.js', () => ({
-      shipmentChainIdRepository: { read, allocate, recordAnchor },
+    await jest.unstable_mockModule('../src/modules/shipments/chainShipmentMapping.repo.js', () => ({
+      chainShipmentMappingRepository: { read, allocate, recordAnchor },
     }));
     await jest.unstable_mockModule('../src/infra/mongo/connection.js', () => ({
       connectMongo: jest.fn(),

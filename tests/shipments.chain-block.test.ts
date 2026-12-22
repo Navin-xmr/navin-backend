@@ -22,8 +22,8 @@ async function loadController() {
     },
     ShipmentStatus: { CREATED: 'CREATED' },
   }));
-  await jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.repo.js', () => ({
-    shipmentChainIdRepository: { read: readMock },
+  await jest.unstable_mockModule('../src/modules/shipments/chainShipmentMapping.repo.js', () => ({
+    chainShipmentMappingRepository: { read: readMock },
   }));
   return import('../src/modules/shipments/shipments.controller.js');
 }

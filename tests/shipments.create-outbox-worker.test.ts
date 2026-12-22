@@ -30,8 +30,8 @@ await jest.unstable_mockModule('../src/services/chain/factory.js', () => ({
   getChainActorAddress: actorMock,
 }));
 
-await jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.repo.js', () => ({
-  shipmentChainIdRepository: { allocate: allocateMock, recordAnchor: recordAnchorMock },
+await jest.unstable_mockModule('../src/modules/shipments/chainShipmentMapping.repo.js', () => ({
+  chainShipmentMappingRepository: { allocate: allocateMock, recordAnchor: recordAnchorMock },
 }));
 
 await jest.unstable_mockModule('../src/shared/logger/logger.js', () => ({

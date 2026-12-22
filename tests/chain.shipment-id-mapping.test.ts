@@ -54,18 +54,15 @@ async function loadRepo(mocks: RepoMocks = {}) {
   const shipmentFindOne = mocks.shipmentFindOne ?? jest.fn();
   const sequenceFindOneAndUpdate = mocks.sequenceFindOneAndUpdate ?? jest.fn();
 
-  await jest.unstable_mockModule('../src/modules/shipments/shipmentChainId.model.js', () => ({
-    ShipmentChainId: { findOne: mappingFindOne, create: mappingCreate },
+  await jest.unstable_mockModule('../src/modules/shipments/chainShipmentMapping.model.js', () => ({
+    ChainShipmentMapping: { findOne: mappingFindOne, create: mappingCreate },
+    ChainShipmentIdCounter: { findOneAndUpdate: sequenceFindOneAndUpdate },
   }));
-  await jest.unstable_mockModule(
-    '../src/modules/shipments/shipmentChainIdSequence.model.js',
-    () => ({ ShipmentChainIdSequence: { findOneAndUpdate: sequenceFindOneAndUpdate } })
-  );
   await jest.unstable_mockModule('../src/modules/shipments/shipments.model.js', () => ({
     Shipment: { findOne: shipmentFindOne },
   }));
 
-  const repo = await import('../src/modules/shipments/shipmentChainId.repo.js');
+  const repo = await import('../src/modules/shipments/chainShipmentMapping.repo.js');
   return { repo, mappingFindOne, mappingCreate, shipmentFindOne, sequenceFindOneAndUpdate };
 }
 
@@ -73,7 +70,7 @@ function existingShipment() {
   return { _id: new Types.ObjectId(SHIPMENT_ID) };
 }
 
-describe('shipmentChainId.repo — read', () => {
+describe('chainShipmentMapping.repo — read', () => {
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();
@@ -83,7 +80,7 @@ describe('shipmentChainId.repo — read', () => {
     const mappingFindOne = jest.fn(() => leanOf(mappingDoc('7')));
     const { repo, mappingCreate, sequenceFindOneAndUpdate } = await loadRepo({ mappingFindOne });
 
-    const mapping = await repo.readShipmentChainId(TESTNET_LOOKUP);
+    const mapping = await repo.readChainShipmentMapping(TESTNET_LOOKUP);
 
     expect(mapping).toEqual({
       shipmentId: SHIPMENT_ID,
@@ -102,7 +99,7 @@ describe('shipmentChainId.repo — read', () => {
   it('returns null when the shipment has no on-chain id yet', async () => {
     const { repo, mappingCreate } = await loadRepo({ mappingFindOne: jest.fn(() => leanOf(null)) });
 
-    expect(await repo.readShipmentChainId(TESTNET_LOOKUP)).toBeNull();
+    expect(await repo.readChainShipmentMapping(TESTNET_LOOKUP)).toBeNull();
     expect(mappingCreate).not.toHaveBeenCalled();
   });
 
@@ -111,14 +108,14 @@ describe('shipmentChainId.repo — read', () => {
     const { repo } = await loadRepo({ mappingFindOne });
 
     // 'ship-1' is deliberately not a 24-char ObjectId: the guard must reject it.
-    const read = repo.readShipmentChainId({ shipmentId: 'ship-1', network: 'testnet' });
+    const read = repo.readChainShipmentMapping({ shipmentId: 'ship-1', network: 'testnet' });
 
     await expect(read).rejects.toMatchObject({ statusCode: 400, code: ErrorCodes.BAD_REQUEST });
     expect(mappingFindOne).not.toHaveBeenCalled();
   });
 });
 
-describe('shipmentChainId.repo — allocate', () => {
+describe('chainShipmentMapping.repo — allocate', () => {
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();
@@ -136,7 +133,7 @@ describe('shipmentChainId.repo — allocate', () => {
       sequenceFindOneAndUpdate: jest.fn(() => leanOf({ sequence: 1 })),
     });
 
-    const mapping = await repo.allocateShipmentChainId(TESTNET_LOOKUP);
+    const mapping = await repo.allocateChainShipmentMapping(TESTNET_LOOKUP);
 
     expect(sequenceFindOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'shipment_chain_id:testnet' },
@@ -164,7 +161,7 @@ describe('shipmentChainId.repo — allocate', () => {
       mappingFindOne,
     });
 
-    const mapping = await repo.allocateShipmentChainId(TESTNET_LOOKUP);
+    const mapping = await repo.allocateChainShipmentMapping(TESTNET_LOOKUP);
 
     expect(mapping.chainShipmentId).toBe('5');
     expect(mappingFindOne).toHaveBeenCalledTimes(1);
@@ -179,7 +176,7 @@ describe('shipmentChainId.repo — allocate', () => {
       shipmentFindOne: jest.fn(() => leanOf(null)),
     });
 
-    const allocation = repo.allocateShipmentChainId(TESTNET_LOOKUP);
+    const allocation = repo.allocateChainShipmentMapping(TESTNET_LOOKUP);
 
     await expect(allocation).rejects.toMatchObject({
       statusCode: 404,
@@ -202,7 +199,7 @@ describe('shipmentChainId.repo — allocate', () => {
       sequenceFindOneAndUpdate: jest.fn(() => leanOf({ sequence: 2 })),
     });
 
-    const mapping = await repo.allocateShipmentChainId(TESTNET_LOOKUP);
+    const mapping = await repo.allocateChainShipmentMapping(TESTNET_LOOKUP);
 
     expect(mapping.chainShipmentId).toBe('2');
     expect(mappingCreate).toHaveBeenCalledTimes(1);
@@ -227,7 +224,7 @@ describe('shipmentChainId.repo — allocate', () => {
       sequenceFindOneAndUpdate: jest.fn(() => leanOf({ sequence: (reserved += 1) })),
     });
 
-    const mapping = await repo.allocateShipmentChainId(TESTNET_LOOKUP);
+    const mapping = await repo.allocateChainShipmentMapping(TESTNET_LOOKUP);
 
     expect(mapping.chainShipmentId).toBe('3');
     expect(mappingCreate).toHaveBeenCalledTimes(3);
@@ -245,7 +242,7 @@ describe('shipmentChainId.repo — allocate', () => {
       sequenceFindOneAndUpdate: jest.fn(() => leanOf({ sequence: 1 })),
     });
 
-    const allocation = repo.allocateShipmentChainId(TESTNET_LOOKUP);
+    const allocation = repo.allocateChainShipmentMapping(TESTNET_LOOKUP);
 
     await expect(allocation).rejects.toMatchObject({
       statusCode: 500,
@@ -265,18 +262,20 @@ describe('shipmentChainId.repo — allocate', () => {
       sequenceFindOneAndUpdate: jest.fn(() => leanOf({ sequence: 1 })),
     });
 
-    await expect(repo.allocateShipmentChainId(TESTNET_LOOKUP)).rejects.toThrow('database exploded');
+    await expect(repo.allocateChainShipmentMapping(TESTNET_LOOKUP)).rejects.toThrow(
+      'database exploded'
+    );
   });
 
   it('exposes the repository interface binding', async () => {
     const { repo } = await loadRepo();
 
-    expect(repo.shipmentChainIdRepository.read).toBe(repo.readShipmentChainId);
-    expect(repo.shipmentChainIdRepository.allocate).toBe(repo.allocateShipmentChainId);
+    expect(repo.chainShipmentMappingRepository.read).toBe(repo.readChainShipmentMapping);
+    expect(repo.chainShipmentMappingRepository.allocate).toBe(repo.allocateChainShipmentMapping);
   });
 });
 
-describe('shipmentChainId.repo — Symbol bridge', () => {
+describe('chainShipmentMapping.repo — Symbol bridge', () => {
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();

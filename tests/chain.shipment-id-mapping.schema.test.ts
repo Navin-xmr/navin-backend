@@ -1,6 +1,6 @@
 /**
  * Schema-inspection tests for the P11-10 on-chain shipment id mapping models
- * (`ShipmentChainId`, `ShipmentChainIdSequence`).
+ * (`ChainShipmentMapping`, `ChainShipmentIdCounter`).
  *
  * These assert the constraints that cannot be checked behaviourally without a live
  * MongoDB: the two unique indexes that arbitrate concurrent allocation / u64
@@ -13,8 +13,10 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
-import { ShipmentChainId } from '../src/modules/shipments/shipmentChainId.model.js';
-import { ShipmentChainIdSequence } from '../src/modules/shipments/shipmentChainIdSequence.model.js';
+import {
+  ChainShipmentIdCounter,
+  ChainShipmentMapping,
+} from '../src/modules/shipments/chainShipmentMapping.model.js';
 
 type IndexFields = Record<string, number>;
 
@@ -54,27 +56,33 @@ function uniqueFieldSpecs(model: unknown): Record<string, unknown>[] {
     .map(([fields]) => fields);
 }
 
-describe('ShipmentChainId — mapping uniqueness (P11-10)', () => {
+describe('ChainShipmentMapping — mapping uniqueness (P11-10)', () => {
   it('registers the mapping collection under its own model name', () => {
-    expect((ShipmentChainId as unknown as ModelView).modelName).toBe('ShipmentChainId');
+    expect((ChainShipmentMapping as unknown as ModelView).modelName).toBe('ChainShipmentMapping');
   });
 
   it('declares a unique { network: 1, shipmentId: 1 } index', () => {
-    const match = findIndex(schemaIndexes(ShipmentChainId), { network: 1, shipmentId: 1 });
+    const match = findIndex(schemaIndexes(ChainShipmentMapping), { network: 1, shipmentId: 1 });
 
     expect(match).toBeDefined();
-    expect(match?.[1]).toMatchObject({ unique: true });
+    expect(match?.[1]).toMatchObject({
+      unique: true,
+      partialFilterExpression: { shipmentId: { $type: 'objectId' } },
+    });
   });
 
   it('declares a unique { network: 1, chainShipmentId: 1 } index', () => {
-    const match = findIndex(schemaIndexes(ShipmentChainId), { network: 1, chainShipmentId: 1 });
+    const match = findIndex(schemaIndexes(ChainShipmentMapping), {
+      network: 1,
+      chainShipmentId: 1,
+    });
 
     expect(match).toBeDefined();
     expect(match?.[1]).toMatchObject({ unique: true });
   });
 
   it('declares exactly those two unique indexes, so no accidental key constraint exists', () => {
-    const fieldSpecs = uniqueFieldSpecs(ShipmentChainId);
+    const fieldSpecs = uniqueFieldSpecs(ChainShipmentMapping);
 
     expect(fieldSpecs).toHaveLength(2);
     expect(fieldSpecs).toEqual(
@@ -86,22 +94,26 @@ describe('ShipmentChainId — mapping uniqueness (P11-10)', () => {
   });
 
   it('is soft-deletable by convention, matching the other domain models', () => {
-    expect(schemaPaths(ShipmentChainId).deletedAt).toBeDefined();
+    expect(schemaPaths(ChainShipmentMapping).deletedAt).toBeDefined();
   });
 });
 
-describe('ShipmentChainIdSequence — monotonic counter (P11-10)', () => {
+describe('ChainShipmentIdCounter — monotonic counter (P11-10)', () => {
   it('registers the counter under its own model name', () => {
-    expect((ShipmentChainIdSequence as unknown as ModelView).modelName).toBe(
-      'ShipmentChainIdSequence'
+    expect((ChainShipmentIdCounter as unknown as ModelView).modelName).toBe(
+      'ChainShipmentIdCounter'
     );
   });
 
+  it('keeps the original collection, so existing ids are never re-issued', () => {
+    expect(ChainShipmentIdCounter.collection.name).toBe('shipmentchainidsequences');
+  });
+
   it('declares no secondary index, so the counter is only addressed by `_id`', () => {
-    expect(schemaIndexes(ShipmentChainIdSequence)).toEqual([]);
+    expect(schemaIndexes(ChainShipmentIdCounter)).toEqual([]);
   });
 
   it('has no `deletedAt` path — the counter is infrastructure state and never recycled', () => {
-    expect(schemaPaths(ShipmentChainIdSequence).deletedAt).toBeUndefined();
+    expect(schemaPaths(ChainShipmentIdCounter).deletedAt).toBeUndefined();
   });
 });

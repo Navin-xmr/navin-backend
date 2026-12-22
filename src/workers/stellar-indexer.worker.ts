@@ -9,8 +9,7 @@ import { getBullMQConnection } from '../infra/redis/connection.js';
 import { LedgerBlock } from '../modules/ledger/ledger.model.js';
 import { PaymentModel, PaymentStatus } from '../modules/payments/payments.model.js';
 import { reconcileEscrowRefundService } from '../modules/payments/payments.service.js';
-import { ChainShipmentMapping } from '../modules/shipments/chainShipmentMapping.model.js';
-import { resolveShipmentCreatedMapping } from '../modules/shipments/chainShipmentMapping.js';
+import { chainShipmentMappingRepository } from '../modules/shipments/chainShipmentMapping.repo.js';
 import { Shipment } from '../modules/shipments/shipments.model.js';
 import { Telemetry, TelemetryAnchorStatus } from '../modules/telemetry/telemetry.model.js';
 import { emitPaymentStatusChange } from '../infra/socket/io.js';
@@ -430,32 +429,14 @@ async function indexShipmentCreated(event: ShipmentCreatedEvent): Promise<void> 
     ],
   }).lean<{ _id: { toString(): string } }>();
 
-  const mapping = resolveShipmentCreatedMapping(
+  await chainShipmentMappingRepository.recordCreatedEvent({
+    network: config.stellarNetwork,
     event,
-    shipment ? { id: shipment._id.toString() } : null
-  );
-
-  await ChainShipmentMapping.updateOne(
-    { chainShipmentId: mapping.chainShipmentId },
-    {
-      $setOnInsert: {
-        chainShipmentId: mapping.chainShipmentId,
-        sender: mapping.sender,
-        receiver: mapping.receiver,
-        dataHash: mapping.dataHash,
-        txHash: event.tx_hash,
-        ledger: event.ledger,
-        status: 'QUARANTINED',
-      },
-      $set: mapping.shipmentId
-        ? { shipmentId: new mongoose.Types.ObjectId(mapping.shipmentId), status: 'MAPPED' }
-        : {},
-    },
-    { upsert: true }
-  );
+    shipmentId: shipment ? shipment._id.toString() : null,
+  });
 
   if (shipment) {
-    await Shipment.updateOne({ _id: shipment._id }, { $set: { chainDataHash: mapping.dataHash } });
+    await Shipment.updateOne({ _id: shipment._id }, { $set: { chainDataHash: event.data[2] } });
   }
 }
 
