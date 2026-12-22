@@ -16,7 +16,7 @@ import { sendEmail, invitationEmailHtml } from '../../services/email.service.js'
 import { logger } from '../../shared/logger/logger.js';
 import { auditLog } from '../../shared/utils/auditLog.js';
 import { blockToken } from '../../infra/redis/tokenBlocklist.js';
-import { verifyToken } from '../auth/auth.service.js';
+import { verifyToken } from '../../shared/security/tokenVerification.js';
 import { findOrganizationById, updateOrganization } from '../organizations/organizations.repo.js';
 import { provisionCarrierRole } from '../../services/chain/rbac.service.js';
 
