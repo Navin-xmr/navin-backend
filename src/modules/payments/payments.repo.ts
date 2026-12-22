@@ -3,6 +3,7 @@ import { PaymentModel, PaymentStatus, type IPayment } from './payments.model.js'
 
 export async function createPayment(input: {
   shipmentId: string | Types.ObjectId;
+  chainShipmentId?: number;
   organizationId: string | Types.ObjectId;
   amount: number;
   token: string;
@@ -10,9 +11,12 @@ export async function createPayment(input: {
   payerAddress?: string;
   payeeAddress?: string;
   status?: PaymentStatus;
+  stellarTxHash?: string;
+  stellarTxLedger?: number;
 }): Promise<IPayment> {
   return PaymentModel.create({
     shipmentId: new Types.ObjectId(input.shipmentId),
+    chainShipmentId: input.chainShipmentId,
     organizationId: new Types.ObjectId(input.organizationId),
     amount: input.amount,
     token: input.token,
@@ -20,6 +24,8 @@ export async function createPayment(input: {
     payerAddress: input.payerAddress,
     payeeAddress: input.payeeAddress,
     status: input.status || PaymentStatus.PENDING,
+    stellarTxHash: input.stellarTxHash,
+    stellarTxLedger: input.stellarTxLedger,
   });
 }
 

@@ -26,6 +26,8 @@ import {
   RaiseDisputeArgsSchema,
   ResolveDisputeArgsSchema,
   SymbolSchema,
+  DepositEscrowArgsSchema,
+  RecordMilestoneArgsSchema,
   parseChainEvent,
   simulationErrorToAppError,
   isChainEventDecodeFailure,
@@ -65,6 +67,8 @@ import type {
   ChainTxReceipt,
   CreateShipmentInput,
   CreateShipmentResult,
+  DepositEscrowInput,
+  RecordMilestoneInput,
   EscrowResult,
   RaiseDisputeInput,
   ReadContractVersionResult,
@@ -206,6 +210,40 @@ export class SorobanAdapter implements ChainAdapter {
       return { txHash, ledger, simulated: false };
     });
   }
+
+  async depositEscrow(input: DepositEscrowInput) {
+    if (!DepositEscrowArgsSchema.safeParse(input).success) {
+      throw new AppError(422, 'Invalid shipment id or stroop amount', ErrorCodes.CHAIN_INVALID_AMOUNT);
+    }
+    const op = this.getContract().call(
+      'deposit_escrow',
+      new Address(input.from).toScVal(),
+      nativeToScVal(BigInt(input.shipment_id), { type: 'u64' }),
+      nativeToScVal(BigInt(input.amount), { type: 'i128' })
+    );
+    const { txHash, ledger } = await this.invokePipeline(op, undefined, code => {
+      if (code === 7) return new AppError(409, 'Escrow is already locked', ErrorCodes.CHAIN_ESCROW_LOCKED);
+      if (code === 8) return new AppError(422, 'Insufficient token balance', ErrorCodes.CHAIN_INSUFFICIENT_FUNDS);
+      return chainErrorToAppError(code);
+    });
+    return { txHash, ledger, simulated: false };
+  }
+
+  async recordMilestone(input: RecordMilestoneInput) {
+    if (!RecordMilestoneArgsSchema.safeParse(input).success) {
+      throw new AppError(422, 'Invalid contract shipment id', ErrorCodes.CHAIN_INVALID_AMOUNT);
+    }
+    const op = this.getContract().call(
+      'record_milestone',
+      new Address(input.carrier).toScVal(),
+      nativeToScVal(BigInt(input.shipment_id), { type: 'u64' }),
+      nativeToScVal(input.checkpoint, { type: 'symbol' }),
+      nativeToScVal(Buffer.from(input.data_hash, 'hex'), { type: 'bytes' })
+    );
+    const { txHash, ledger } = await this.invokePipeline(op);
+    return { txHash, ledger, simulated: false };
+  }
+
 
   releaseEscrow(input: ReleaseEscrowInput, options?: ChainSubmitOptions): Promise<EscrowResult> {
     return instrumentSubmission('release_escrow', () => this.doReleaseEscrow(input, options));

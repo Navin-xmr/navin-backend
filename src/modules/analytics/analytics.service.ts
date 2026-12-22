@@ -1,3 +1,5 @@
+import { Types } from 'mongoose';
+
 import { Shipment } from '../shipments/shipments.model.js';
 import { Anomaly } from '../anomaly/anomaly.model.js';
 import {
@@ -281,7 +283,11 @@ export async function getAnalyticsSummary(params: {
     createdAt: { $gte: sixtyDaysAgo, $lte: now },
   };
   if (params.organizationId) {
-    matchStage.organizationId = params.organizationId;
+    const organizationObjectId = new Types.ObjectId(params.organizationId);
+    matchStage.$or = [
+      { enterpriseId: organizationObjectId },
+      { logisticsId: organizationObjectId },
+    ];
   }
 
   // Aggregate shipments

@@ -28,6 +28,8 @@ import type {
   RefundEscrowArgs,
   CreateShipmentArgs,
   RaiseDisputeArgs,
+  DepositEscrowArgs,
+  RecordMilestoneArgs,
   ReleaseEscrowArgs,
   ResolveDisputeArgs,
   UpdateStatusArgs,
@@ -142,6 +144,12 @@ export interface RefundResult extends ChainTxReceipt {
   shipmentId: RefundEscrowInput['shipment_id'];
 }
 
+/** Exact contract inputs for deposit_escrow (amount is integer stroops). */
+export type DepositEscrowInput = DepositEscrowArgs;
+
+/** Contract inputs for record_milestone. */
+export type RecordMilestoneInput = RecordMilestoneArgs;
+
 /** Opaque resume position: the `id` of the last event processed. */
 export type ChainEventCursor =
   | ChainEvent['id']
@@ -207,6 +215,10 @@ export type ChainShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 export type ChainShipmentRecord = Readonly<Record<string, unknown>>;
 
 export interface ChainAdapter {
+  /** Submit a confirmed escrow deposit using exact integer stroops. */
+  depositEscrow?(input: DepositEscrowInput): Promise<ChainTxReceipt>;
+  /** Record a contract checkpoint for a shipment and return its confirmed receipt. */
+  recordMilestone?(input: RecordMilestoneInput): Promise<ChainTxReceipt>;
   /**
    * Anchor a payload hash for a shipment.
    * @throws {AppError} `ChainErrorCode` on rejection (e.g. ERR_CHAIN_ALREADY_ANCHORED).

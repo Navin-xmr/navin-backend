@@ -3,6 +3,8 @@ import { jest, describe, it, expect, beforeEach, beforeAll } from '@jest/globals
 // Mock data
 const shipments: Record<string, unknown>[] = [];
 const mockCacheData: Map<string, unknown> = new Map();
+const ORGANIZATION_ID = '507f1f77bcf86cd799439011';
+const OTHER_ORGANIZATION_ID = '507f1f77bcf86cd799439012';
 
 // Mock Redis cache
 const mockRedisClient = {
@@ -135,7 +137,7 @@ describe('#356 - Analytics Summary with KPI Sparklines', () => {
         shipments.push({
           _id: `ship-${i}-${j}`,
           createdAt: date,
-          organizationId: 'org-1',
+          enterpriseId: ORGANIZATION_ID,
           expectedDelivery: new Date(date.getTime() + 5 * 24 * 60 * 60 * 1000),
           isOnTime: Math.random() > 0.2, // 80% on time
           transitDays: Math.random() * 10 + 2, // 2-12 days
@@ -240,10 +242,27 @@ describe('#356 - Analytics Summary with KPI Sparklines', () => {
   });
 
   it('should support organizationId parameter for scoped analytics', async () => {
-    const summary = await getAnalyticsSummary({ organizationId: 'org-1' });
+    const Shipment = await import('../src/modules/shipments/shipments.model.js').then(
+      module => module.Shipment
+    );
+    const aggregateSpy = jest.spyOn(Shipment, 'aggregate');
+    const summary = await getAnalyticsSummary({ organizationId: ORGANIZATION_ID });
 
     expect(summary).toHaveProperty('onTimeDeliveryRate');
     expect(summary.totalShipmentsThisMonth).toBeGreaterThanOrEqual(0);
+    expect(aggregateSpy).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          $match: {
+            createdAt: expect.any(Object),
+            $or: [
+              { enterpriseId: expect.objectContaining({ _bsontype: 'ObjectId' }) },
+              { logisticsId: expect.objectContaining({ _bsontype: 'ObjectId' }) },
+            ],
+          },
+        }),
+      ])
+    );
   });
 
   it('should return lastUpdated as ISO string', async () => {
@@ -256,8 +275,8 @@ describe('#356 - Analytics Summary with KPI Sparklines', () => {
   });
 
   it('should cache different organizations separately', async () => {
-    const summary1 = await getAnalyticsSummary({ organizationId: 'org-1' });
-    const summary2 = await getAnalyticsSummary({ organizationId: 'org-2' });
+    const summary1 = await getAnalyticsSummary({ organizationId: ORGANIZATION_ID });
+    const summary2 = await getAnalyticsSummary({ organizationId: OTHER_ORGANIZATION_ID });
 
     expect(mockRedisClient.set).toHaveBeenCalledTimes(2);
 

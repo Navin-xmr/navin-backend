@@ -212,6 +212,8 @@ Mapped from Soroban contract errors by `chainErrorToAppError()` in `src/shared/t
 - `ERR_CHAIN_ESCROW_EXISTS` (409) — Contract `EscrowExists` (4)
 - `ERR_CHAIN_ESCROW_NOT_FOUND` (404) — Contract `EscrowNotFound` (5)
 - `ERR_CHAIN_ESCROW_ALREADY_RELEASED` (409) — Contract `EscrowAlreadyReleased` (6)
+- `ERR_CHAIN_ESCROW_LOCKED` (409) — `deposit_escrow` rejected a shipment whose escrow is already funded
+- `ERR_CHAIN_INSUFFICIENT_FUNDS` (422) — `deposit_escrow` rejected a payer with insufficient token balance
 - `ERR_CHAIN_INVALID_AMOUNT` (422) — Contract `InvalidAmount` (7)
 - `ERR_CHAIN_INVALID_PROOF` (422) — Contract `InvalidProof` (8)
 - `ERR_CHAIN_INVALID_STATUS` (409) — Contract `InvalidStatus` (9): escrow action attempted in the wrong shipment state

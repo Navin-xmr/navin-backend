@@ -254,6 +254,16 @@
       "schema_version": 2,
       "event_counter": 11,
       "idempotency_key": "aa816bce55150e022f637ea214c1dd1a63d19f181250016eed5a6af0e271bf0f"
+    },
+    "milestone_recorded": {
+      "id": "0002200479567253507-0000000001",
+      "contract_id": "CACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAINCW",
+      "tx_hash": "4f79bb7b435b05321651daefd374cdc681dc06faa65e374e38337b88ca046dea",
+      "ledger": 512401,
+      "ledger_closed_at": "2026-09-27T10:20:15Z",
+      "name": "milestone_recorded",
+      "topic": ["milestone_recorded"],
+      "data": [7, "InTransit", "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d", 1790504415, "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC", "IN_TRANSIT"]
     }
   }
 }

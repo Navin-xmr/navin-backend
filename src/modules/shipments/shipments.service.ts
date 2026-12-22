@@ -602,6 +602,14 @@ export const updateShipmentStatusService = async (
 
   validateStatusTransition(shipment.status as ShipmentStatus, status);
 
+  const checkpointByStatus: Partial<Record<ShipmentStatus, string>> = {
+    [ShipmentStatus.PICKUP_CONFIRMED]: 'PICKUP_CONFIRMED',
+    [ShipmentStatus.IN_TRANSIT]: 'IN_TRANSIT',
+    [ShipmentStatus.CUSTOMS_CLEARED]: 'CUSTOMS_CLEARED',
+    [ShipmentStatus.OUT_FOR_DELIVERY]: 'OUT_FOR_DELIVERY',
+    [ShipmentStatus.DELIVERED]: 'DELIVERED',
+  };
+
   const previousStatus = shipment.status;
   let simulated: boolean | undefined;
 
@@ -629,6 +637,8 @@ export const updateShipmentStatusService = async (
     description?: string;
     userId?: string;
     walletAddress?: string;
+    chainTxHash?: string;
+    chainLedger?: number;
   };
 
   if (actor?.userId) {
@@ -658,6 +668,29 @@ export const updateShipmentStatusService = async (
   }
 
   shipment.milestones.push(milestone);
+
+  if (shipment.contractShipmentId !== undefined && checkpointByStatus[status]) {
+    if (!milestone.walletAddress && actor?.walletAddress) milestone.walletAddress = actor.walletAddress;
+    if (!milestone.walletAddress) {
+      throw new AppError(422, 'Reporter wallet address is required for an on-chain milestone', ErrorCodes.CHAIN_UNAUTHORIZED);
+    }
+    const checkpoint = checkpointByStatus[status] as string;
+    if (!/^[A-Za-z0-9_]{1,32}$/.test(checkpoint)) {
+      throw new AppError(422, 'Invalid contract checkpoint symbol', ErrorCodes.CHAIN_INVALID_EVENT);
+    }
+    const adapter = getChainAdapter();
+    if (!adapter.recordMilestone) {
+      throw new AppError(503, 'Chain adapter does not support milestones', ErrorCodes.CHAIN_UNKNOWN);
+    }
+    const receipt = await adapter.recordMilestone({
+      carrier: milestone.walletAddress,
+      shipment_id: shipment.contractShipmentId,
+      checkpoint,
+      data_hash: generateDataHash({ shipmentId: id, status, timestamp: milestone.timestamp.toISOString() }),
+    });
+    milestone.chainTxHash = receipt.txHash;
+    milestone.chainLedger = receipt.ledger;
+  }
 
   await shipment.save();
   await invalidateAnalyticsPerformanceCache();

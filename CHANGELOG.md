@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented canonical API-key and invitation surfaces (`/api/company/api-keys*`, `/api/company/invitations*`, `/api/users/invitations*`), background worker startup processes (`chainOutbox`, `chain-webhook`, `stellar`, `stellar-indexer`), and test/CI commands in `README.md` and `CONTRIBUTING.md`; recorded the retired `/api/auth/api-keys` aliases and scaffold exclusion in `AGENTS.md` §7 and `jest.config.js` (#1200, #1211, #1216).
 - Resolved the `no-identical-paths` OpenAPI warning by merging the deprecated `/api/auth/api-keys/{organizationId}` and `/api/auth/api-keys/{apiKeyId}` aliases into a single `/api/auth/api-keys/{id}` path item, so `npm run lint:openapi` reports zero warnings (#1213).
 
+### Fixed
+
+- Organization-scoped analytics summary now matches shipment `enterpriseId` and `logisticsId` fields and casts the organization identifier to an ObjectId (#1119).
+- Payment creation can fund Soroban escrow with exact seven-decimal stroop conversion and persists the confirmed receipt (#1022).
+- Shipment status milestones can be submitted as validated contract checkpoints and retain their chain receipt (#1017).
+- Added shared receipt parity coverage for simulated and Soroban deposit and milestone bindings (#1023).
+
 ### Added
 
 - Standalone-safe company registration with compensating organization rollback when admin-user creation fails (#1135).

@@ -333,12 +333,14 @@ export const CHAIN_FUNCTIONS = [
   'confirm_delivery',
   'refund_escrow',
   'update_status',
+  'deposit_escrow',
+  'record_milestone',
 ] as const;
 export type ChainFunctionName = (typeof CHAIN_FUNCTIONS)[number];
 
 /** Who must `require_auth()` for each function, per spec. */
 export const CHAIN_FUNCTION_AUTH: Readonly<
-  Record<ChainFunctionName, 'actor' | 'payer' | 'caller' | 'admin' | 'sender' | 'receiver'>
+  Record<ChainFunctionName, 'actor' | 'payer' | 'caller' | 'admin' | 'sender' | 'receiver' | 'from' | 'carrier'>
 > = {
   anchor: 'actor',
   init_escrow: 'payer',
@@ -352,7 +354,37 @@ export const CHAIN_FUNCTION_AUTH: Readonly<
   confirm_delivery: 'receiver',
   refund_escrow: 'caller',
   update_status: 'caller',
+  deposit_escrow: 'from',
+  record_milestone: 'carrier',
 };
+
+/** Current contract deposit_escrow ABI inputs; amount is integer stroops. */
+export interface DepositEscrowArgs {
+  from: string;
+  shipment_id: number;
+  amount: string;
+}
+
+export const DepositEscrowArgsSchema = z.object({
+  from: AddressSchema,
+  shipment_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  amount: PositiveI128Schema,
+}).strict();
+
+/** Current contract record_milestone ABI inputs. */
+export interface RecordMilestoneArgs {
+  carrier: string;
+  shipment_id: number;
+  checkpoint: string;
+  data_hash: string;
+}
+
+export const RecordMilestoneArgsSchema = z.object({
+  carrier: AddressSchema,
+  shipment_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  checkpoint: SymbolSchema,
+  data_hash: Bytes32HexSchema,
+}).strict();
 
 export const ChainFunctionArgsSchemas = {
   anchor: AnchorArgsSchema,
@@ -367,6 +399,8 @@ export const ChainFunctionArgsSchemas = {
   confirm_delivery: ConfirmDeliveryArgsSchema,
   refund_escrow: RefundEscrowArgsSchema,
   update_status: UpdateStatusArgsSchema,
+  deposit_escrow: DepositEscrowArgsSchema,
+  record_milestone: RecordMilestoneArgsSchema,
 } as const satisfies Record<ChainFunctionName, z.ZodTypeAny>;
 
 export type AnchorArgs = z.infer<typeof AnchorArgsSchema>;
@@ -403,6 +437,7 @@ export const CHAIN_EVENT_NAMES = {
   ESCROW_REFUND: 'escrow_refunded',
   /** P13-08 / #1028 — emitted when a shipment is created on-chain. */
   SHIPMENT_CREATED: 'shipment_created',
+  MILESTONE: 'milestone_recorded',
 } as const;
 export type ChainEventName = (typeof CHAIN_EVENT_NAMES)[keyof typeof CHAIN_EVENT_NAMES];
 
@@ -633,6 +668,21 @@ export const ShipmentCreatedEventSchema = z
   })
   .strict();
 
+/** topic ["milestone_recorded"] · data (shipment_id, status, data_hash, timestamp, reporter, checkpoint) */
+export const MilestoneRecordedEventSchema = z.object({
+  ...eventEnvelope,
+  name: z.literal(CHAIN_EVENT_NAMES.MILESTONE),
+  topic: z.tuple([z.literal(CHAIN_EVENT_NAMES.MILESTONE)]),
+  data: z.tuple([
+    z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    z.string().min(1).max(32),
+    Bytes32HexSchema,
+    z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    AddressSchema,
+    SymbolSchema,
+  ]),
+}).strict();
+
 /** Runtime validator for the indexer and golden fixtures. */
 export const ChainEventSchema = z.discriminatedUnion('name', [
   AnchorEventSchema,
@@ -646,6 +696,7 @@ export const ChainEventSchema = z.discriminatedUnion('name', [
   EscrowFrozenEventSchema,
   EscrowRefundEventSchema,
   ShipmentCreatedEventSchema,
+  MilestoneRecordedEventSchema,
 ]);
 
 export type AnchorEvent = z.infer<typeof AnchorEventSchema>;
@@ -659,6 +710,7 @@ export type DisputeResolvedEvent = z.infer<typeof DisputeResolvedEventSchema>;
 export type EscrowFrozenEvent = z.infer<typeof EscrowFrozenEventSchema>;
 export type EscrowRefundEvent = z.infer<typeof EscrowRefundEventSchema>;
 export type ShipmentCreatedEvent = z.infer<typeof ShipmentCreatedEventSchema>;
+export type MilestoneRecordedEvent = z.infer<typeof MilestoneRecordedEventSchema>;
 export type ChainEvent = z.infer<typeof ChainEventSchema>;
 
 /** An RPC event that could not be decoded, retained for indexing and replay. */

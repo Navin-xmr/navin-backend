@@ -185,6 +185,9 @@ The JSON decimal string is the only accepted representation; JavaScript `number`
 rejected to avoid precision loss. Convert human-readable units with exactly 7 decimal places
 to/from stroops by shifting by `10^7`.
 
+The current escrow contract also exposes `deposit_escrow` and `record_milestone`. Both use numeric `u64` shipment IDs (represented by safe integers in the backend), and deposit amounts are exact integer stroops for the configured seven-decimal token. `record_milestone` checkpoints use Soroban Symbols; the API maps eligible shipment statuses to their uppercase enum names and validates `[A-Za-z0-9_]{1,32}` before submission.
+
+
 Every published event uses a single `Symbol` topic. Schema-aware events end with the tuple suffix `(schema_version: u32 = 2, event_counter: u32, idempotency_key: BytesN<32>)`; the `idempotency_key` is generated per (domain, event_counter, topic) and is the stable dedupe key persisted by the backend ledger (see `LedgerBlock.idempotencyKey`).
 
 | Emitter | Topic | Data tuple fields |
@@ -253,6 +256,7 @@ Every published event uses a single `Symbol` topic. Schema-aware events end with
 | `dispute_raised`     | `["dispute_raised"]`               | `(shipment_id: Symbol, raised_by: Address, reason_hash: Bytes32Hex)`                                                  |
 | `escrow_frozen`      | `["escrow_frozen"]`                | `(shipment_id: Symbol, reason: EscrowFreezeReason, caller: Address, timestamp: u64-string)`                           |
 | `dispute_resolved`   | `["dispute_resolved"]`             | `(shipment_id: Symbol, resolution: DisputeResolution, reason_hash: Bytes32Hex, admin: Address)`                       |
+| `milestone_recorded` | `["milestone_recorded"]` | `(shipment_id: u64, status: Symbol, data_hash: Bytes32Hex, timestamp: u64, reporter: Address, checkpoint: Symbol)` |
 
 ### 2.2 Delivery events and indexing (v2.2, #1043)
 

@@ -31,6 +31,7 @@ export interface IEscrowRelease {
 export interface IPayment {
   _id: string;
   shipmentId: Types.ObjectId;
+  chainShipmentId?: number;
   organizationId: Types.ObjectId;
   amount: number;
   /** @deprecated Use `token` instead. Kept for backward compatibility. */
@@ -76,6 +77,7 @@ const PaymentSchema = new Schema<IPayment>(
       ref: 'Shipment',
       required: true,
     },
+    chainShipmentId: { type: Number, min: 0 },
     organizationId: {
       type: Schema.Types.ObjectId,
       ref: 'Organization',

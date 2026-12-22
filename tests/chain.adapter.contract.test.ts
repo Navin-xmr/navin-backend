@@ -167,6 +167,21 @@ describe.each(BINDINGS)('%s ChainAdapter contract', (name, adapter, simulatedFla
       expect(ChainEventSchema.safeParse(event).success).toBe(true);
     }
   });
+
+  it('rejects milestone checkpoint symbols outside the contract charset and length', async () => {
+    for (const [, adapter] of await createBindingAdapters()) {
+      for (const checkpoint of ['CHECKPOINT-WITH-DASH', 'A'.repeat(33)]) {
+        await expect(
+          adapter.recordMilestone?.({
+            carrier: ACTOR,
+            shipment_id: 7,
+            checkpoint,
+            data_hash: 'a1'.repeat(32),
+          })
+        ).rejects.toMatchObject({ statusCode: 422 });
+      }
+    }
+  });
 });
 
 describe('ChainAdapter positive parity (simulated ↔ soroban)', () => {
@@ -199,5 +214,33 @@ describe('ChainAdapter positive parity (simulated ↔ soroban)', () => {
     );
     expect(simulated!.simulated).toBe(true);
     expect(soroban!.simulated).toBe(false);
+
+  });
+
+  it('depositEscrow returns confirmed receipts with binding-specific simulated flags', async () => {
+    for (const [, adapter, simulated] of await createBindingAdapters()) {
+      const receipt = await adapter.depositEscrow?.({
+        from: ACTOR,
+        shipment_id: 7,
+        amount: '12500000',
+      });
+      expect(receipt?.txHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(receipt?.ledger).toEqual(expect.any(Number));
+      expect(receipt?.simulated).toBe(simulated);
+    }
+  });
+
+  it('recordMilestone returns confirmed receipts with binding-specific simulated flags', async () => {
+    for (const [, adapter, simulated] of await createBindingAdapters()) {
+      const receipt = await adapter.recordMilestone?.({
+        carrier: ACTOR,
+        shipment_id: 7,
+        checkpoint: 'IN_TRANSIT',
+        data_hash: 'a1'.repeat(32),
+      });
+      expect(receipt?.txHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(receipt?.ledger).toEqual(expect.any(Number));
+      expect(receipt?.simulated).toBe(simulated);
+    }
   });
 });
