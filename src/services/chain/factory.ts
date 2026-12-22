@@ -12,7 +12,6 @@
 import { Keypair } from '@stellar/stellar-sdk';
 
 import { config } from '../../config/index.js';
-import { stellarNetworkPassphrase } from '../../config/stellarNetwork.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 
 import { SimulatedAdapter } from './simulated.adapter.js';
@@ -22,13 +21,14 @@ import type { ChainAdapter } from './types.js';
 
 export type ChainAdapterKind = typeof config.chainAdapter;
 
-/** RPC endpoint, contract, signer and network for the live adapter — all from config. */
+/** RPC endpoint, contract, signer and network for the live adapter — all from config
+ * (`config.sorobanNetworkPassphrase` = network default, overridable via SOROBAN_NETWORK_PASSPHRASE). */
 function sorobanOptionsFromConfig(): SorobanAdapterOptions {
   return {
     sorobanRpcUrl: config.sorobanRpcUrl,
     contractId: config.escrowContractId,
     secretKey: config.stellarSecretKey,
-    networkPassphrase: stellarNetworkPassphrase(config.stellarNetwork),
+    networkPassphrase: config.sorobanNetworkPassphrase,
   };
 }
 

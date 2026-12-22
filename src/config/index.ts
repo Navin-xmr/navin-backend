@@ -67,9 +67,9 @@ export const config = {
     region: env.S3_REGION,
   },
   cloudinary: {
-    cloudName: process.env.CLOUDINARY_CLOUD_NAME,
-    apiKey: process.env.CLOUDINARY_API_KEY,
-    apiSecret: process.env.CLOUDINARY_API_SECRET,
+    cloudName: env.CLOUDINARY_CLOUD_NAME,
+    apiKey: env.CLOUDINARY_API_KEY,
+    apiSecret: env.CLOUDINARY_API_SECRET,
   },
   sorobanRpcUrl: sorobanNetwork.rpcUrl,
   escrowContractId: env.ESCROW_CONTRACT_ID,

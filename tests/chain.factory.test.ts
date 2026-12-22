@@ -151,6 +151,40 @@ describe('ChainAdapter factory — SorobanAdapter positive instantiation (#969)'
   });
 });
 
+describe('ChainAdapter factory — sorobanNetworkPassphrase override (#1174)', () => {
+  const CUSTOM = 'Standalone Network ; February 2017';
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    jest.restoreAllMocks();
+  });
+
+  it('passes SOROBAN_NETWORK_PASSPHRASE override through config to SorobanAdapter', async () => {
+    const { factory, config } = await loadFactory({
+      ...SOROBAN_ENV,
+      SOROBAN_NETWORK_PASSPHRASE: CUSTOM,
+    });
+    expect(config.sorobanNetworkPassphrase).toBe(CUSTOM);
+
+    const adapter = factory.createChainAdapter('soroban') as unknown as {
+      networkPassphrase: string;
+    };
+    expect(adapter.networkPassphrase).toBe(CUSTOM);
+  });
+
+  it('keeps the network default when no override is supplied', async () => {
+    const { factory } = await loadFactory({
+      ...SOROBAN_ENV,
+      STELLAR_NETWORK: 'public',
+      SOROBAN_NETWORK_PASSPHRASE: undefined,
+    });
+    const adapter = factory.createChainAdapter('soroban') as unknown as {
+      networkPassphrase: string;
+    };
+    expect(adapter.networkPassphrase).toBe(Networks.PUBLIC);
+  });
+});
+
 describe('ChainAdapter factory — SorobanAdapter configuration', () => {
   /** Factory graph with SorobanAdapter swapped for a recorder of its constructor options. */
   async function loadWithSorobanSpy(overrides: Record<string, string | undefined>) {
