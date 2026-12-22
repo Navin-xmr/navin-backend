@@ -201,6 +201,7 @@ chmod +x .husky/pre-commit
 
 - Deps audit · Typecheck · Build (`verify`)
 - Lint (`lint`)
+- OpenAPI lint (`lint:openapi`) — `docs/swagger.yaml` must report zero errors and zero warnings
 - Tests (`test`) — full `npm test` suite against MongoDB + Redis service containers
 - Docker image build (`docker`) — when applicable
 
@@ -233,12 +234,20 @@ All PRs must pass the following CI checks before they can be merged:
 | Type check | `npm run typecheck` | Runs `tsc --noEmit` with strict mode — zero errors required |
 | Build | `npm run build` | Compiles TypeScript to `dist/` — must succeed cleanly |
 | Lint | `npm run lint` | ESLint over `src/` — zero errors |
+| OpenAPI lint | `npm run lint:openapi` | Redocly lint of `docs/swagger.yaml` — zero errors and zero warnings |
 | Tests | `npm test` | Full test suite (runs against MongoDB + Redis in CI) |
 
 > [!IMPORTANT]
 > Tests are an **enforced gate**: the `test` job in `.github/workflows/ci.yml` runs the full
-> suite on every PR and a red suite blocks merge. Run `npm run lint && npm test` locally
-> before pushing changes that touch `src/` or `tests/`.
+> suite on every PR and a red suite blocks merge. Run `npm run lint && npm run lint:openapi && npm run typecheck && npm test` locally
+> before pushing changes that touch `src/`, `tests/`, or `docs/swagger.yaml`.
+
+### Canonical Surfaces & Local Workers
+
+- **API keys:** use `/api/company/api-keys*` (POST/GET `/api/company/api-keys`, DELETE `/api/company/api-keys/{apiKeyId}`); `/api/auth/api-keys*` are deprecated aliases.
+- **Invitations:** use `/api/company/invitations*` and `/api/users/invitations*`; never reintroduce retired signup role-elevation paths.
+- **Background workers:** `npm run worker:stellar`, `npm run worker:stellar-indexer`, `npm run worker:chain-outbox`, and `npm run worker:chain-webhook`. Chain jobs are processed by `chainOutbox.worker.ts` and `chain-webhook.worker.ts`; the API process does not run them.
+- **Module scaffold:** `src/modules/__template__/` is a contributor template excluded from Jest execution and coverage; keep typechecking it via `npm run typecheck`.
 
 ### Clean-Install Build Triage
 

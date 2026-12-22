@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Documented canonical API-key and invitation surfaces (`/api/company/api-keys*`, `/api/company/invitations*`, `/api/users/invitations*`), background worker startup processes (`chainOutbox`, `chain-webhook`, `stellar`, `stellar-indexer`), and test/CI commands in `README.md` and `CONTRIBUTING.md`; recorded the retired `/api/auth/api-keys` aliases and scaffold exclusion in `AGENTS.md` §7 and `jest.config.js` (#1200, #1211, #1216).
+- Resolved the `no-identical-paths` OpenAPI warning by merging the deprecated `/api/auth/api-keys/{organizationId}` and `/api/auth/api-keys/{apiKeyId}` aliases into a single `/api/auth/api-keys/{id}` path item, so `npm run lint:openapi` reports zero warnings (#1213).
+
 ### Added
 
 - Standalone-safe company registration with compensating organization rollback when admin-user creation fails (#1135).
@@ -146,6 +151,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stabilized CI test suites by mocking `shipmentChainIdRepository` in `tests/issue-377-milestone-ledger.test.ts` and widening the wall-clock timing assertion in `tests/jwt-revocation.test.ts` to avoid load-sensitive flakes.
 - Indexer cursor persistence is scoped by network and contract, stores the secondary ledger
   bound, and resumes atomically with standard event rows where MongoDB transactions are available (#1019).
 - Soroban submission rejects assembled transactions over `SOROBAN_MAX_TRANSACTION_BYTES`

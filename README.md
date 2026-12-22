@@ -128,6 +128,17 @@ file contains a development placeholder that should be replaced locally.
   the MongoDB volume. Start again with the quickstart command to rebuild the
   stack from an empty database.
 
+### Background workers
+
+Chain work runs outside the API process. Start the worker that matches the flow you need (each is a long-running process):
+
+```bash
+npm run worker:stellar         # telemetry → Stellar anchoring (Horizon)
+npm run worker:stellar-indexer # confirmation/indexing
+npm run worker:chain-outbox    # outbox → chain submission
+npm run worker:chain-webhook   # chain webhook handling
+```
+
 ### Local development without Docker
 
 If MongoDB and Redis are already installed locally, run the API directly:
@@ -486,7 +497,7 @@ Summary of the main surfaces — **the full, authoritative reference is [docs/sw
 | `POST` / `DELETE` | `/api/auth/2fa/setup`, `/verify`, `/{...}` | Yes | TOTP 2FA lifecycle + backup codes |
 | `GET` / `POST` / `DELETE` | `/api/company/api-keys[/{id}]` | ADMIN+ | Machine-to-machine API keys |
 
-> The legacy `/api/auth/api-keys/*` routes still work but are deprecated aliases of the module above.
+> **Canonical API-key surface:** `/api/company/api-keys*` (POST/GET `/api/company/api-keys`, DELETE `/api/company/api-keys/{apiKeyId}`). The legacy `/api/auth/api-keys*` routes remain only as deprecated aliases; do not use them in new clients.
 
 ### Users & Invitations
 | Method | Path | Auth | Role | Description |
@@ -496,7 +507,11 @@ Summary of the main surfaces — **the full, authoritative reference is [docs/sw
 | `POST` / `DELETE` | `/api/users[/{id}]` | Yes | ADMIN+ | Create / soft-delete users |
 | `POST` | `/api/users/invitations` | Yes | ADMIN+ | Generate invitation link |
 | `GET` / `POST` | `/api/users/invitations/verify`, `/accept` | No | — | Verify token / accept invitation |
-| `GET` / `POST` / `PATCH` / `DELETE` | `/api/company/invitations[...]` | ADMIN+ | Manage persistent invitations (resend/revoke/info) |
+| `GET` / `POST` | `/api/company/invitations` | Yes | ADMIN+ | List / create persistent invitations |
+| `POST` / `DELETE` | `/api/company/invitations/{id}/resend`, `/api/company/invitations/{id}` | Yes | ADMIN+ | Resend / revoke invitation |
+| `GET` / `POST` | `/api/company/invitations/info`, `/accept` | No | — | Public invitation preview / accept |
+
+> **Canonical invitation surfaces:** `/api/company/invitations*` for persistent company invitations and `/api/users/invitations*` for invitation links; signup always assigns `VIEWER`.
 
 ### Organizations
 | Method | Path | Auth | Role | Description |
@@ -591,13 +606,19 @@ The full matrix — SMTP, SendGrid, Twilio, S3/Cloudinary keys, Soroban placehol
 | `npm run check:deps` | Check runtime imports against `package.json` dependencies |
 | `npm run lint` | Run ESLint over `src/` |
 | `npm run lint:fix` | Auto-fix lint issues |
+| `npm run lint:openapi` | Lint `docs/swagger.yaml` with Redocly (0 errors, 0 warnings) |
 | `npm test` | Run test suite (Jest with ESM VM modules) — enforced CI gate on every PR |
 | `npm run test:watch` | Run tests in watch mode |
+| `npm run test:chain:schemas` | Run the chain v2 schema, confirmations, and threat-model suites |
 | `npm run migrate:up` | Apply pending database migrations (migrate-mongo) |
 | `npm run migrate:down` | Rollback last migration |
+| `npm run migrate:status` | Show migration status |
 | `npm run seed` | Seed the database with development data |
+| `npm run generate-api-key` | Generate an API key for local development |
 | `npm run worker:stellar` | Standalone telemetry → Stellar anchoring worker |
 | `npm run worker:stellar-indexer` | Standalone Stellar confirmation indexer worker |
+| `npm run worker:chain-outbox` | Standalone chain outbox submission worker |
+| `npm run worker:chain-webhook` | Standalone chain webhook worker |
 
 ## Contributing
 

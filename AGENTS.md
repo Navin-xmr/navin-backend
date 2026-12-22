@@ -95,6 +95,8 @@ Modules stay self-contained. Cross-module imports only along these lines:
 | `analytics`                                           | `shipments`, `payments`                                                                                                                                    |
 | `events`                                              | `infra/redis`                                                                                                                                              |
 | `notifications`                                       | `users` (preferences)                                                                                                                                      |
+| `api-keys`                                            | `auth` (API key service)                                                                                                                                   |
+| `public-tracking`                                     | `shipments` (model refs / read-only tracking lookup)                                                                                                       |
 | `workers`                                             | `infra/notifications` (queued alert dispatch)                                                                                                              |
 | `telemetry`/`payments`/`shipments`/`webhooks`/workers | `src/services/chain` — **port types (`types.ts`) + `factory.ts` (`getChainAdapter`) only**; never import an adapter implementation or Stellar SDK directly |
 
