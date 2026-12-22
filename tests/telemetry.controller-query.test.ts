@@ -1,5 +1,7 @@
-import { describe, expect, beforeEach, it, jest } from '@jest/globals';
+import { describe, expect, beforeEach, afterEach, it, jest } from '@jest/globals';
 import { Telemetry } from '../src/modules/telemetry/telemetry.model.js';
+import { Shipment } from '../src/modules/shipments/shipments.model.js';
+import { getTelemetryService } from '../src/modules/telemetry/telemetry.service.js';
 import request from 'supertest';
 import { signToken } from './fixtures/factories.js';
 import type { Application } from 'express';
@@ -102,6 +104,89 @@ describe('getTelemetry controller bug fixes', () => {
       // Before the fix this threw ReferenceError: pageNumber is not defined â†’ 500
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
+    });
+  });
+
+  describe('getTelemetryService organization scoping', () => {
+    afterEach(async () => {
+      await Telemetry.deleteMany({});
+      await Shipment.deleteMany({});
+    });
+
+    it('returns telemetry only for shipments owned by the caller organization', async () => {
+      const callerOrganizationId = '671000000000000000000002';
+      const otherOrganizationId = '671000000000000000000003';
+
+      const enterpriseShipment = await Shipment.create({
+        trackingNumber: 'ORG-A-ENTERPRISE',
+        origin: 'A',
+        destination: 'B',
+        enterpriseId: callerOrganizationId,
+        logisticsId: '671000000000000000000004',
+      });
+      const logisticsShipment = await Shipment.create({
+        trackingNumber: 'ORG-A-LOGISTICS',
+        origin: 'C',
+        destination: 'D',
+        enterpriseId: '671000000000000000000005',
+        logisticsId: callerOrganizationId,
+      });
+      const otherShipment = await Shipment.create({
+        trackingNumber: 'ORG-B',
+        origin: 'E',
+        destination: 'F',
+        enterpriseId: otherOrganizationId,
+        logisticsId: '671000000000000000000006',
+      });
+
+      await Telemetry.create([
+        {
+          shipmentId: enterpriseShipment._id,
+          temperature: 20,
+          humidity: 50,
+          latitude: 1,
+          longitude: 2,
+          batteryLevel: 90,
+          timestamp: new Date(),
+          dataHash: 'enterprise-hash',
+          rawPayload: {},
+        },
+        {
+          shipmentId: logisticsShipment._id,
+          temperature: 21,
+          humidity: 51,
+          latitude: 3,
+          longitude: 4,
+          batteryLevel: 80,
+          timestamp: new Date(),
+          dataHash: 'logistics-hash',
+          rawPayload: {},
+        },
+        {
+          shipmentId: otherShipment._id,
+          temperature: 22,
+          humidity: 52,
+          latitude: 5,
+          longitude: 6,
+          batteryLevel: 70,
+          timestamp: new Date(),
+          dataHash: 'other-hash',
+          rawPayload: {},
+        },
+      ]);
+
+      const result = await getTelemetryService({
+        limit: 20,
+        organizationId: callerOrganizationId,
+      });
+
+      expect(result.data).toHaveLength(2);
+      const shipmentIds = (
+        result.data as Array<{ shipmentId: { toString(): string } }>
+      ).map(record => record.shipmentId.toString());
+      expect(shipmentIds.sort()).toEqual(
+        [enterpriseShipment._id.toString(), logisticsShipment._id.toString()].sort()
+      );
     });
   });
 
