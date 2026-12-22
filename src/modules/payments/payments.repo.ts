@@ -90,9 +90,39 @@ export async function getPaymentsByOrganization(
       nextCursor: null,
     };
   } else {
-    // Cursor-based pagination
+    // Cursor-based pagination with compound cursor tokens.
+    //
+    // When sortBy is 'createdAt' (default), the cursor is just the _id string
+    // (ObjectId timestamps match createdAt order, so a plain $lt on _id is
+    // correct and backward-compatible).
+    //
+    // When sortBy is 'amount' or 'status', the cursor is a base64-encoded JSON
+    // token: { v: <sortFieldValue>, id: <_id string> }.  We build a compound
+    // filter that continues from the exact (sortField, _id) pair:
+    //   (sortField < lastValue)  OR  (sortField = lastValue AND _id < lastId)
+    // for descending order, mirrored for ascending.
     if (filters?.cursor) {
-      query._id = { $lt: new Types.ObjectId(filters.cursor) };
+      if (sortBy === 'createdAt') {
+        // Legacy plain-_id cursor — safe because ObjectId order = createdAt order.
+        query._id = { $lt: new Types.ObjectId(filters.cursor) };
+      } else {
+        // Compound cursor: decode base64 JSON token.
+        let token: { v: unknown; id: string };
+        try {
+          token = JSON.parse(Buffer.from(filters.cursor, 'base64url').toString('utf8')) as {
+            v: unknown;
+            id: string;
+          };
+        } catch {
+          throw new Error('Invalid cursor token');
+        }
+
+        const cmpOp = sortOrder === 1 ? '$gt' : '$lt';
+        query.$or = [
+          { [sortBy]: { [cmpOp]: token.v } },
+          { [sortBy]: token.v, _id: { [cmpOp]: new Types.ObjectId(token.id) } },
+        ];
+      }
     }
 
     data = await PaymentModel.find(query)
@@ -103,12 +133,20 @@ export async function getPaymentsByOrganization(
     const hasMore = data.length > limit;
     if (hasMore) data.pop();
 
-    return {
-      data,
-      total,
-      hasMore,
-      nextCursor: hasMore ? data[data.length - 1]._id.toString() : null,
-    };
+    let nextCursor: string | null = null;
+    if (hasMore) {
+      const last = data[data.length - 1];
+      if (sortBy === 'createdAt') {
+        nextCursor = last._id.toString();
+      } else {
+        nextCursor = Buffer.from(
+          JSON.stringify({ v: (last as Record<string, unknown>)[sortBy], id: last._id.toString() }),
+          'utf8'
+        ).toString('base64url');
+      }
+    }
+
+    return { data, total, hasMore, nextCursor };
   }
 }
 

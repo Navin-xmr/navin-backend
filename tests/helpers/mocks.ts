@@ -95,12 +95,14 @@ export type UsersModelMock = {
 export type TelemetryModelMock = {
   Telemetry: {
     create: MockFn;
+    insertMany: MockFn;
     find: MockFn;
     findOne: MockFn;
     findOneAndUpdate: MockFn;
     findByIdAndUpdate: MockFn;
     deleteMany: MockFn;
     updateMany: MockFn;
+    updateOne: MockFn;
   };
   TelemetryAnchorStatus: Record<string, string>;
 };
@@ -268,6 +270,7 @@ export function createTelemetryModelMock(
   return {
     Telemetry: {
       create: jest.fn(),
+      insertMany: jest.fn(),
       find: jest.fn(),
       findOne: jest.fn(),
       findOneAndUpdate: jest.fn(),
