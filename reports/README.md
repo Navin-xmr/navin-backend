@@ -4,22 +4,15 @@ This folder contains dashboards and tooling for monitoring the Navin backend.
 
 ## Roadmap Dashboard
 
-A visual tracking dashboard for the **100-issue wave program** (phases P1–P6), plus the current phase-7 batch. Live data in `issues-data.json` currently covers **146** wave-tagged issues across P1–P7 (`#491`–`#724`).
+A visual tracking dashboard for the **100-issue wave program** (phases P1–P6), plus later phase batches. Its data and HTML are generated locally and are not committed.
 
 ### Generate the roadmap
 
-From the repository root:
+From the repository root, fetch the issue data first, then build the dashboard:
 
 ```bash
-node reports/generate-roadmap.js
-```
-
-This reads from `issues-data.json` and generates [`ROADMAP_DASHBOARD.html`](./ROADMAP_DASHBOARD.html).
-
-Regenerate `issues-data.json` from GitHub (wave-id issues) when the program moves:
-
-```bash
-node reports/generate-issues-data.js
+node reports/generate-issues-data.js   # writes issues-data.json (requires an authenticated `gh`)
+node reports/generate-roadmap.js       # reads issues-data.json, writes ROADMAP_DASHBOARD.html
 ```
 
 The dashboard displays:
@@ -27,15 +20,15 @@ The dashboard displays:
 - **Completion Status** — Progress bar showing Open vs Closed with percentage
 - **Domain Breakdown** — Stacked bar chart by module (API-QA, Auth, Users, Shipments, Payments, Telemetry, WebSockets)
 - **Hard Issues Hot-List** — Top 10 Hard-tier issues by domain
-- **Summary Grid** — Quick counts and issue range coverage (#491–#724)
+- **Summary Grid** — Quick counts and issue range coverage
 
 All charts render with inline SVG and CSS—no external CDN dependencies.
 
-### Generated HTML tracking policy
+### Generated output tracking policy
 
-The four `reports/*.html` dashboards are generator-owned outputs. They remain **committed** so reviewers can open them in a browser without running the generators; re-run the scripts when regenerating `*-data.json` so the HTML stays in sync.
+`reports/*.html` and `reports/issues-data.json` are generated output. They are **gitignored**, because committed copies go stale; run the generators locally when you need them.
 
-They are excluded from the Docker image (`.dockerignore` contains `reports/`) because the runtime does not read them — they exist purely for reviewers and maintainers browsing the repository.
+The whole folder is also excluded from the Docker image (`.dockerignore` contains `reports/`) because the runtime does not read it.
 
 ---
 
@@ -51,7 +44,7 @@ From the repository root:
 node reports/generate-coverage.js
 ```
 
-This writes (or overwrites) [`API_SURFACE_COVERAGE.html`](./API_SURFACE_COVERAGE.html).
+This writes (or overwrites) `API_SURFACE_COVERAGE.html`.
 
 Open the HTML file in a browser to inspect:
 
