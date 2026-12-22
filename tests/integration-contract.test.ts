@@ -129,6 +129,22 @@ describe('backend integration requirements contract', () => {
     expect(response.status).toBe(403);
   });
 
+  it('no longer serves the retired /api/users/invitations routes', async () => {
+    const token = signToken({ userId: 'admin-id', role: 'ADMIN' });
+    const retired = [
+      request(app).post('/api/users/invitations').send({ email: 'a@example.com', role: 'VIEWER' }),
+      request(app).get('/api/users/invitations/verify').query({ token: 'any-token' }),
+      request(app)
+        .post('/api/users/invitations/accept')
+        .send({ token: 'any-token', name: 'Invited', password: 'pass1234' }),
+    ];
+
+    for (const retiredRequest of retired) {
+      const response = await retiredRequest.set('Authorization', `Bearer ${token}`);
+      expect(response.status).toBe(404);
+    }
+  });
+
   it('returns the standard response envelope for the public health endpoint', async () => {
     const response = await request(app).get('/api/health');
 

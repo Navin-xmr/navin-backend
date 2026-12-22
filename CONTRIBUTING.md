@@ -245,7 +245,7 @@ All PRs must pass the following CI checks before they can be merged:
 ### Canonical Surfaces & Local Workers
 
 - **API keys:** use `/api/company/api-keys*` (POST/GET `/api/company/api-keys`, DELETE `/api/company/api-keys/{apiKeyId}`); `/api/auth/api-keys*` are deprecated aliases.
-- **Invitations:** use `/api/company/invitations*` and `/api/users/invitations*`; never reintroduce retired signup role-elevation paths.
+- **Invitations:** use `/api/company/invitations*` only; the stateless `/api/users/invitations*` routes were removed (#1202). Never reintroduce retired signup role-elevation paths.
 - **Background workers:** `npm run worker:stellar`, `npm run worker:stellar-indexer`, `npm run worker:chain-outbox`, and `npm run worker:chain-webhook`. Chain jobs are processed by `chainOutbox.worker.ts` and `chain-webhook.worker.ts`; the API process does not run them.
 - **Module scaffold:** `src/modules/__template__/` is a contributor template excluded from Jest execution and coverage; keep typechecking it via `npm run typecheck`.
 

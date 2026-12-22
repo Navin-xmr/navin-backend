@@ -8,6 +8,7 @@ import { UserRole } from '../../shared/constants/index.js';
 import { UserModel, OrganizationModel } from '../users/users.model.js';
 import { findUserByEmail } from '../users/users.repo.js';
 import { logger } from '../../shared/logger/logger.js';
+import { auditLog } from '../../shared/utils/auditLog.js';
 import { sendEmail, invitationEmailHtml } from '../../services/email.service.js';
 import {
   createInvitation,
@@ -70,6 +71,10 @@ export async function createAndSendInvitation(input: {
   inviterRole: string;
   organizationId: string;
 }) {
+  if (!input.organizationId) {
+    throw new AppError(403, 'Organization context is required', ErrorCodes.FORBIDDEN);
+  }
+
   // Verify inviter permissions
   const role = input.role as string;
   if (role === UserRole.SUPER_ADMIN) {
@@ -161,6 +166,18 @@ export async function createAndSendInvitation(input: {
     logger.error({ err, email: input.email }, 'Failed to send invitation email');
     // Don't fail the request if email fails; token is available in response
   }
+
+  auditLog({
+    userId: input.inviterId,
+    action: 'USER_INVITED',
+    resourceId: input.inviterId,
+    timestamp: new Date(),
+    metadata: {
+      invitedEmail: input.email,
+      role: input.role,
+      organizationId: input.organizationId,
+    },
+  });
 
   return {
     id: invitation._id,
