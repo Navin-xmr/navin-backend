@@ -31,7 +31,7 @@ analyticsRouter.get(
 analyticsRouter.get(
   '/summary',
   requireAuth,
-  requireRole(UserRole.ADMIN, UserRole.MANAGER),
+  requireRole(UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPER_ADMIN),
   validateRequest({ query: SummaryQuerySchema }),
   asyncHandler(getSummaryController)
 );

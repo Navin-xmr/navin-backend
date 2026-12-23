@@ -130,6 +130,20 @@ describe('recent events producers → GET /api/events/poll (#1139)', () => {
     expect((await poll(undefined, since)).body.data).toEqual([]);
   });
 
+  it('separates tenants when the shared list holds events of both (#1129)', async () => {
+    const since = new Date(Date.now() - 1_000).toISOString();
+    const otherShipmentId = new Types.ObjectId().toHexString();
+    await recordShipmentEvent(shipmentId, statusEvent);
+    mockShipmentOwners({ enterpriseId: otherOrg });
+    await recordShipmentEvent(otherShipmentId, { ...statusEvent, shipmentId: otherShipmentId });
+    expect(lists.get('recent_events')).toHaveLength(2);
+
+    const shipmentIds = async (org: string) =>
+      (await poll(org, since)).body.data.map((e: { shipmentId: string }) => e.shipmentId);
+    expect(await shipmentIds(enterpriseOrg)).toEqual([shipmentId]);
+    expect(await shipmentIds(otherOrg)).toEqual([otherShipmentId]);
+  });
+
   it('returns only newer events when the cursor advances, without duplicates', async () => {
     const since = new Date(Date.now() - 1_000).toISOString();
     await recordShipmentEvent(shipmentId, statusEvent);
