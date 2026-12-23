@@ -1,4 +1,4 @@
-import type { FilterQuery } from 'mongoose';
+import type { QueryFilter } from 'mongoose';
 import { AuditLog, type IAuditLog } from './auditLogs.model.js';
 
 export interface GetActivityParams {
@@ -27,7 +27,7 @@ export interface GetActivityResult {
 export async function getActivityService(params: GetActivityParams): Promise<GetActivityResult> {
   const { before, limit, userId, action, resource } = params;
 
-  const baseQuery: FilterQuery<unknown> = {};
+  const baseQuery: QueryFilter<unknown> = {};
 
   if (userId) {
     baseQuery.userId = userId;
@@ -42,7 +42,7 @@ export async function getActivityService(params: GetActivityParams): Promise<Get
   }
 
   // before-based page filter: fetch events strictly older than the cursor date
-  const pageQuery: FilterQuery<unknown> = { ...baseQuery };
+  const pageQuery: QueryFilter<unknown> = { ...baseQuery };
   if (before) {
     pageQuery.timestamp = { $lt: new Date(before) };
   }
@@ -92,7 +92,7 @@ export interface GetAuditLogsResult {
 export async function getAuditLogsService(params: GetAuditLogsParams): Promise<GetAuditLogsResult> {
   const { cursor, limit, userId, action, resource, from, to } = params;
 
-  const baseQuery: FilterQuery<unknown> = {};
+  const baseQuery: QueryFilter<unknown> = {};
 
   if (userId) baseQuery.userId = userId;
   if (action) baseQuery.action = action;

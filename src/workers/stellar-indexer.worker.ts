@@ -455,7 +455,10 @@ async function indexShipmentCreated(event: ShipmentCreatedEvent): Promise<void> 
   );
 
   if (shipment) {
-    await Shipment.updateOne({ _id: shipment._id }, { $set: { chainDataHash: mapping.dataHash } });
+    await Shipment.updateOne(
+      { _id: shipment._id.toString() },
+      { $set: { chainDataHash: mapping.dataHash } }
+    );
   }
 }
 
@@ -832,7 +835,7 @@ export async function indexStellarTransactions(
       metadata.contractStatus = contractStatus;
       metadata.timestamp = timestamp;
       await Shipment.updateOne(
-        { _id: shipment._id, 'milestones.chainTxHash': { $ne: event.tx_hash } },
+        { _id: shipment._id.toString(), 'milestones.chainTxHash': { $ne: event.tx_hash } },
         {
           $push: {
             milestones: {

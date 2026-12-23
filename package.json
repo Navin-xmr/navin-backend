@@ -49,8 +49,8 @@
     "helmet": "^8.1.0",
     "ioredis": "^5.10.1",
     "jsonwebtoken": "^9.0.3",
-    "migrate-mongo": "^11.0.0",
-    "mongoose": "^8.9.5",
+    "migrate-mongo": "^14.0.7",
+    "mongoose": "^9.13.6",
     "morgan": "^1.10.1",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.0",
@@ -112,6 +112,7 @@
   "overrides": {
     "@stellar/stellar-sdk": {
       "toml": "^5.0.1"
-    }
+    },
+    "mongodb": "^7.10.1"
   }
 }

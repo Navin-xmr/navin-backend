@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Shipment } from './shipments.model.js';
-import type { FilterQuery, SortOrder } from 'mongoose';
+import type { QueryFilter, SortOrder } from 'mongoose';
 import { getChainAdapter, getChainActorAddress } from '../../services/chain/factory.js';
 import type { EscrowResult } from '../../services/chain/types.js';
 import { generateDataHash, buildCanonicalShipmentPayload } from '../../shared/utils/crypto.js';
@@ -215,13 +215,13 @@ function inferEtaConfidence(pointsCount: number, averageSpeed: number): 'LOW' | 
 
 /**
  * Queries shipments directly by filter, skip, and limit.
- * @param {FilterQuery<unknown>} query - MongoDB filter query.
+ * @param {QueryFilter<unknown>} query - MongoDB filter query.
  * @param {number} skip - Number of records to skip.
  * @param {number} limit - Maximum number of records to return.
  * @returns {Promise<IShipment[]>} Matching shipment documents.
  */
 export const findShipments = async (
-  query: FilterQuery<unknown>,
+  query: QueryFilter<unknown>,
   skip: number,
   limit: number,
   sort: Record<string, SortOrder> = { createdAt: -1, _id: -1 }
@@ -264,7 +264,7 @@ export const getShipmentsService = async (params: {
     sortOrder,
     filters,
   } = params;
-  const query: FilterQuery<unknown> = {};
+  const query: QueryFilter<unknown> = {};
 
   if (filters.organizationId) {
     query.$or = [
@@ -1283,7 +1283,7 @@ export const exportShipmentsService = async (params: {
   endDate?: string;
 }): Promise<IShipment[]> => {
   const { organizationId, status, origin, destination, startDate, endDate } = params;
-  const query: FilterQuery<unknown> = {};
+  const query: QueryFilter<unknown> = {};
 
   if (organizationId) query.organizationId = organizationId;
   if (status) query.status = status;

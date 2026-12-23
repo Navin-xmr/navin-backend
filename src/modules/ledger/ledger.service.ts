@@ -208,7 +208,7 @@ export async function getSettlementRecordService(
   if (!payment) {
     throw new AppError(404, 'Payment not found', ErrorCodes.PAYMENT_NOT_FOUND);
   }
-  if (!payment.shipmentId || !(await Shipment.exists({ _id: payment.shipmentId }))) {
+  if (!payment.shipmentId || !(await Shipment.exists({ _id: String(payment.shipmentId) }))) {
     throw new AppError(404, 'Shipment not found for payment', ErrorCodes.SHIPMENT_NOT_FOUND);
   }
 

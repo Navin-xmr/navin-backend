@@ -34,7 +34,7 @@ export async function getPaymentById(
   organizationId?: string
 ): Promise<IPayment | null> {
   return PaymentModel.findOne({
-    _id: new Types.ObjectId(id),
+    _id: id,
     ...(organizationId && { organizationId: new Types.ObjectId(organizationId) }),
   }).lean();
 }
@@ -167,7 +167,7 @@ export async function updatePaymentStatus(
 ): Promise<IPayment | null> {
   return PaymentModel.findOneAndUpdate(
     {
-      _id: new Types.ObjectId(id),
+      _id: id,
       ...(organizationId && { organizationId: new Types.ObjectId(organizationId) }),
     },
     {
@@ -189,7 +189,7 @@ export async function refundPayment(
 ): Promise<IPayment | null> {
   return PaymentModel.findOneAndUpdate(
     {
-      _id: new Types.ObjectId(id),
+      _id: id,
       status: { $nin: [PaymentStatus.RELEASED, PaymentStatus.REFUNDED] },
     },
     {
@@ -293,7 +293,7 @@ export async function disputePayment(
 ): Promise<IPayment | null> {
   return PaymentModel.findOneAndUpdate(
     {
-      _id: new Types.ObjectId(id),
+      _id: id,
       ...(organizationId && { organizationId: new Types.ObjectId(organizationId) }),
     },
     {
@@ -324,7 +324,7 @@ export async function submitDisputeResolution(
 ): Promise<IPayment | null> {
   return PaymentModel.findOneAndUpdate(
     {
-      _id: new Types.ObjectId(id),
+      _id: id,
       ...(organizationId && { organizationId: new Types.ObjectId(organizationId) }),
     },
     { 'escrowRelease.resolveTxHash': resolveTxHash },

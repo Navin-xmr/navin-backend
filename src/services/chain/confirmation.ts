@@ -124,7 +124,7 @@ export async function confirmChainEvents(
 
       // Update the payment with confirmation metadata
       const updateResult = await PaymentModel.updateOne(
-        { _id: payment._id, $expr: { $lt: [{ $ifNull: ['$confirmations', 0] }, minDepth] } },
+        { _id: paymentIdStr, $expr: { $lt: [{ $ifNull: ['$confirmations', 0] }, minDepth] } },
         {
           $set: {
             stellarTxLedger: txLedger,
@@ -162,7 +162,7 @@ export async function confirmChainEvents(
 
       // Emit anomaly:detected for any related high-severity anomalies
       const anomalies = await Anomaly.find({
-        shipmentId: payment.shipmentId,
+        shipmentId: shipmentIdStr,
         severity: 'HIGH',
         deletedAt: null,
       }).limit(5);

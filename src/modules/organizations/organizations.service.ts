@@ -1,7 +1,7 @@
 import { AppError } from '../../shared/http/errors.js';
 import { ErrorCodes } from '../../shared/http/errors.js';
 import * as organizationsRepo from './organizations.repo.js';
-import type { IOrganization } from '../../shared/types/user.js';
+import type { IOrganization, OrganizationType } from '../../shared/types/user.js';
 import { UserRole } from '../../shared/constants/index.js';
 import { offsetMeta, type OffsetMeta } from '../../shared/utils/pagination.js';
 import { provisionCompanyRole } from '../../services/chain/rbac.service.js';
@@ -9,7 +9,7 @@ import { provisionCompanyRole } from '../../services/chain/rbac.service.js';
 export async function createOrganizationService(
   input: {
     name: string;
-    type: string;
+    type: OrganizationType;
     settings?: Record<string, unknown>;
     walletAddress?: string;
     callerRole: string;

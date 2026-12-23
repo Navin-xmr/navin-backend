@@ -1,7 +1,8 @@
 import { Telemetry, TelemetryAnchorStatus } from './telemetry.model.js';
 import { Shipment } from '../shipments/shipments.model.js';
 import { ShipmentStatus } from '../../shared/types/shipment.js';
-import type { FilterQuery } from 'mongoose';
+import type { QueryFilter } from 'mongoose';
+import type { ITelemetry } from '../../shared/types/telemetry.js';
 import { generateDataHash } from '../../shared/utils/crypto.js';
 import { detectAnomaly } from '../anomaly/anomaly.service.js';
 import { emitTelemetryUpdate } from '../../infra/socket/io.js';
@@ -78,7 +79,7 @@ export async function createTelemetryRecord(input: {
     stellarTxHash: input.stellarTxHash,
     anchorStatus: input.anchorStatus ?? TelemetryAnchorStatus.PENDING_ANCHOR,
     shockMagnitude: input.shockMagnitude,
-    rawPayload: input.rawPayload,
+    rawPayload: input.rawPayload as ITelemetry['rawPayload'],
   });
 }
 
@@ -144,7 +145,7 @@ export async function getTelemetryService(params: {
   to?: Date;
 }) {
   const { cursor, page, limit, shipmentId, organizationId, from, to } = params;
-  const query: FilterQuery<unknown> = {};
+  const query: QueryFilter<unknown> = {};
 
   if (shipmentId) query.shipmentId = shipmentId;
 

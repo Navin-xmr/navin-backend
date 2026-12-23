@@ -1,6 +1,6 @@
 import { OrganizationModel } from './organizations.model.js';
 import { offsetSkip } from '../../shared/utils/pagination.js';
-import type { IOrganization } from '../../shared/types/user.js';
+import type { IOrganization, OrganizationType } from '../../shared/types/user.js';
 
 export const ORGANIZATIONS_DEFAULT_LIMIT = 20;
 export const ORGANIZATIONS_MAX_LIMIT = 100;
@@ -19,7 +19,7 @@ export interface ListOrganizationsResult {
 
 export async function createOrganization(input: {
   name: string;
-  type: string;
+  type: OrganizationType;
   settings?: Record<string, unknown>;
   walletAddress?: string;
 }): Promise<IOrganization> {
