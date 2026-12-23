@@ -1,4 +1,5 @@
 import type { Schema } from 'mongoose';
+import { serializeDates } from '../utils/date.js';
 
 /**
  * Mongoose plugin that converts dates to ISO 8601 UTC strings in JSON output.
@@ -13,33 +14,6 @@ import type { Schema } from 'mongoose';
  *   AnomalySchema.plugin(isoDatePlugin);
  *   TelemetrySchema.plugin(isoDatePlugin);
  */
-
-function serializeDatesInObject(obj: Record<string, unknown>): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-
-  for (const [key, value] of Object.entries(obj)) {
-    result[key] = serializeValue(value);
-  }
-
-  return result;
-}
-
-function serializeValue(value: unknown): unknown {
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  if (Array.isArray(value)) {
-    return value.map(serializeValue);
-  }
-
-  if (value !== null && typeof value === 'object') {
-    return serializeDatesInObject(value as Record<string, unknown>);
-  }
-
-  return value;
-}
-
 export function isoDatePlugin(schema: Schema): void {
   const existingToJSON = schema.get('toJSON') as
     | { transform?: (...args: unknown[]) => unknown; virtuals?: boolean; versionKey?: boolean }
@@ -54,7 +28,7 @@ export function isoDatePlugin(schema: Schema): void {
         result = (existingToJSON.transform(_doc, ret) as Record<string, unknown>) ?? ret;
       }
       // Then recursively convert all Dates to ISO strings.
-      return serializeDatesInObject(result);
+      return serializeDates(result);
     },
   });
 }
