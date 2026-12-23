@@ -39,6 +39,7 @@ import { pushStellarProofAnchorJob } from '../../infra/redis/queue.js';
 import type { BulkStatusUpdateInput } from './shipments.validation.js';
 
 import { offsetSkip } from '../../shared/utils/pagination.js';
+import { escapeRegex } from '../../shared/utils/regex.js';
 import {
   readShipmentEtaCache,
   writeShipmentEtaCache,
@@ -279,17 +280,14 @@ export const getShipmentsService = async (params: {
   }
 
   if (trackingNumber) {
-    const escaped = trackingNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    query.trackingNumber = { $regex: escaped, $options: 'i' };
+    query.trackingNumber = { $regex: escapeRegex(trackingNumber), $options: 'i' };
   }
 
   if (origin) {
-    const escapedOrigin = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    query.origin = { $regex: escapedOrigin, $options: 'i' };
+    query.origin = { $regex: escapeRegex(origin), $options: 'i' };
   }
   if (destination) {
-    const escapedDestination = destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    query.destination = { $regex: escapedDestination, $options: 'i' };
+    query.destination = { $regex: escapeRegex(destination), $options: 'i' };
   }
 
   if (q) {
@@ -1290,12 +1288,10 @@ export const exportShipmentsService = async (params: {
   if (organizationId) query.organizationId = organizationId;
   if (status) query.status = status;
   if (origin) {
-    const escaped = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    query.origin = { $regex: escaped, $options: 'i' };
+    query.origin = { $regex: escapeRegex(origin), $options: 'i' };
   }
   if (destination) {
-    const escaped = destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    query.destination = { $regex: escaped, $options: 'i' };
+    query.destination = { $regex: escapeRegex(destination), $options: 'i' };
   }
   if (startDate || endDate) {
     query.createdAt = {};

@@ -1,6 +1,7 @@
 import { Redis, type RedisOptions } from 'ioredis';
 import { config } from '../../config/index.js';
 import { logger } from '../../shared/logger/logger.js';
+import { escapeRegex } from '../../shared/utils/regex.js';
 
 type RedisCompatible = Redis;
 
@@ -52,8 +53,9 @@ function memTtlMs(key: string): number {
 }
 
 function matchGlob(key: string, pattern: string): boolean {
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${escaped.replace(/\*/g, '.*')}$`).test(key);
+  // `*` is the glob wildcard, so escape only the literal segments around it.
+  const source = pattern.split('*').map(escapeRegex).join('.*');
+  return new RegExp(`^${source}$`).test(key);
 }
 
 function createInMemoryRedis(): RedisCompatible {
