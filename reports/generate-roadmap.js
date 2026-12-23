@@ -586,7 +586,7 @@ function main() {
     // Read data file
     if (!fs.existsSync(DATA_FILE)) {
       console.error(`❌ Data file not found: ${DATA_FILE}`);
-      console.error('Run: node reports/generate-roadmap.js to create it');
+      console.error('Run: node reports/generate-issues-data.js to create it');
       process.exit(1);
     }
 
