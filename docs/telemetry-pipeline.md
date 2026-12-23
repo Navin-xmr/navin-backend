@@ -76,7 +76,7 @@ sequenceDiagram
 | Queue name | Mechanism | Producer | Consumer | Purpose |
 |------------|-----------|----------|----------|---------|
 | `transaction_queue` | BullMQ `Queue` / `Worker` | `pushStellarAnchorJob` (`src/infra/redis/queue.ts`) | `src/workers/stellar.worker.ts` | Anchor telemetry data hashes on Stellar. |
-| `alert_queue` | Redis list (`LPUSH`) + BullMQ worker variant | `pushAlertJob` (`src/infra/redis/queue.ts`) | Alert workers (`src/workers/alert.worker.ts`, `src/services/queue.service.ts`) | Fan out anomaly / status alerts. |
+| `alert_queue` | BullMQ `Queue` / `Worker` | `pushAlertJob` (`src/infra/redis/queue.ts`) | `src/workers/alert.worker.ts` | Fan out anomaly / status alerts. |
 
 Both names are stable contract identifiers — do not rename without a coordinated worker deploy.
 
@@ -255,7 +255,7 @@ HMAC header `x-stellar-signature` required. Body: `{ id, type, paymentId, transa
 | Normalize + pipeline orchestration | `src/modules/webhooks/iot.service.ts` |
 | Zod union schemas | `src/modules/webhooks/iot.validation.ts` |
 | Stellar settlement webhook | `src/modules/webhooks/stellar.webhook.*` |
-| Queue helpers | `src/infra/redis/queue.ts`, `src/services/queue.service.ts` |
+| Queue helpers | `src/infra/redis/queue.ts` |
 | Anchor worker | `src/workers/stellar.worker.ts` |
 | Anomaly detect (shared pipeline) | `src/modules/anomaly/anomaly.service.ts` (`detectAnomaly`) + `src/services/anomaly.service.ts` (`evaluateTelemetry`) |
 | Anomaly detect (webhook adapter) | `src/services/telemetryAnomalyDetection.ts` (`detectTelemetryAnomalies`) |

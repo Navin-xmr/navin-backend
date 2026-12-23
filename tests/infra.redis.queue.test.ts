@@ -48,8 +48,8 @@ describe('infra/redis/queue', () => {
 
     const payload = {
       shipmentId: 's1',
-      type: 'TEMP',
-      severity: 'HIGH',
+      type: 'TEMPERATURE_EXCEEDED' as const,
+      severity: 'HIGH' as const,
       message: 'Too hot',
     };
     await queueMod.pushAlertJob(payload);

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `POST /api/company/invitations` now writes the `USER_INVITED` audit log and returns 403 when the caller has no organization, both carried over from the removed flow (#1202).
+- Consolidated `src/services/queue.service.ts` into the lazy factories in `src/infra/redis/queue.ts`; importing alert producers no longer constructs BullMQ queues or opens Redis connections (#1203).
 - Documented canonical API-key and invitation surfaces (`/api/company/api-keys*`, `/api/company/invitations*`, `/api/users/invitations*`), background worker startup processes (`chainOutbox`, `chain-webhook`, `stellar`, `stellar-indexer`), and test/CI commands in `README.md` and `CONTRIBUTING.md`; recorded the retired `/api/auth/api-keys` aliases and scaffold exclusion in `AGENTS.md` §7 and `jest.config.js` (#1200, #1211, #1216).
 - Resolved the `no-identical-paths` OpenAPI warning by merging the deprecated `/api/auth/api-keys/{organizationId}` and `/api/auth/api-keys/{apiKeyId}` aliases into a single `/api/auth/api-keys/{id}` path item, so `npm run lint:openapi` reports zero warnings (#1213).
 

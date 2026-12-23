@@ -29,11 +29,6 @@ await jest.unstable_mockModule('../src/shared/utils/auditLog.js', () => ({
   auditLog: jest.fn(),
 }));
 
-await jest.unstable_mockModule('../src/services/queue.service.js', () => ({
-  dispatchAlert: jest.fn(async () => undefined),
-  enqueueTransaction: jest.fn(async () => undefined),
-}));
-
 const { createPaymentService } = await import('../src/modules/payments/payments.service.js');
 const { AppError, ErrorCodes } = await import('../src/shared/http/errors.js');
 const { PaymentStatus } = await import('../src/modules/payments/payments.model.js');
