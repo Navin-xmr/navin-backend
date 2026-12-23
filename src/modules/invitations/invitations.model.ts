@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 export enum InvitationStatus {
   PENDING = 'PENDING',
@@ -43,7 +44,6 @@ const InvitationSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -51,12 +51,5 @@ const InvitationSchema = new mongoose.Schema(
 InvitationSchema.plugin(isoDatePlugin);
 
 // Auto-expire invitations that exceed expiresAt
-InvitationSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-InvitationSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+InvitationSchema.plugin(softDeletePlugin);
 export const InvitationModel = mongoose.model<IInvitation>('Invitation', InvitationSchema);

@@ -1,5 +1,6 @@
 import { Schema, model, Types } from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 /**
  * Deployment a mapping belongs to. The contract allocates `u64` shipment ids per
@@ -47,7 +48,6 @@ const ShipmentChainIdSchema = new Schema(
     contractId: { type: String },
     txHash: { type: String },
     ledger: { type: Number },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -63,12 +63,5 @@ ShipmentChainIdSchema.index({ network: 1, chainShipmentId: 1 }, { unique: true }
 
 // Soft delete middleware, kept for the global model conventions. No application
 // path sets `deletedAt` — ids must never be recycled or re-pointed at another shipment.
-ShipmentChainIdSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-ShipmentChainIdSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+ShipmentChainIdSchema.plugin(softDeletePlugin);
 export const ShipmentChainId = model<IShipmentChainId>('ShipmentChainId', ShipmentChainIdSchema);

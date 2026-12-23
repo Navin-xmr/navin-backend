@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 export interface ITemplate {
   _id?: string;
@@ -14,7 +15,6 @@ const TemplateSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
     description: { type: String },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -22,14 +22,7 @@ const TemplateSchema = new mongoose.Schema(
 TemplateSchema.plugin(isoDatePlugin);
 
 // Soft-delete pre-hooks: exclude deleted records from default queries
-TemplateSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-TemplateSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+TemplateSchema.plugin(softDeletePlugin);
 // Strip internal fields from JSON output
 TemplateSchema.set('toJSON', {
   transform: (_doc, ret) => {
