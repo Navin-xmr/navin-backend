@@ -162,6 +162,77 @@ describe('Password hashing — signup flow', () => {
 // Invitation acceptance flow
 // ---------------------------------------------------------------------------
 
+/**
+ * Mocks every boundary the invitations service needs for acceptance. The token
+ * is signed here with the canonical COMPANY_INVITATION shape.
+ */
+async function loadInvitationService(mockCreate: jest.Mock, existingUser: unknown) {
+  jest.unstable_mockModule('../src/modules/users/users.repo.js', () => ({
+    createUser: jest.fn(),
+    findUserByEmail: jest
+      .fn<(...args: unknown[]) => Promise<unknown>>()
+      .mockResolvedValue(existingUser),
+    findUserById: jest.fn(),
+    findUsersByOrganizationId: jest.fn(),
+  }));
+
+  jest.unstable_mockModule('../src/modules/users/users.model.js', () =>
+    makeModelMock(mockCreate, jest.fn(), jest.fn()),
+  );
+
+  jest.unstable_mockModule('../src/modules/invitations/invitations.repo.js', () => ({
+    createInvitation: jest.fn(),
+    findInvitationByTokenHash: jest.fn(),
+    findInvitationById: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
+      _id: 'invitation-id-1',
+      email: 'invited@example.com',
+      role: 'VIEWER',
+      status: 'PENDING',
+      tokenHash: 'token-hash',
+      expiresAt: new Date(Date.now() + 3_600_000),
+      invitedBy: 'admin-1',
+      organizationId: 'org-id-1',
+    }),
+    findInvitationsByOrganizationId: jest.fn(),
+    updateInvitation: jest.fn(),
+    updateInvitationByTokenHash: jest.fn(),
+    revokeInvitation: jest.fn(),
+    softDeleteInvitation: jest.fn(),
+  }));
+
+  jest.unstable_mockModule('../src/modules/invitations/invitations.model.js', () => ({
+    InvitationModel: {},
+    InvitationStatus: {
+      PENDING: 'PENDING',
+      ACCEPTED: 'ACCEPTED',
+      EXPIRED: 'EXPIRED',
+      REVOKED: 'REVOKED',
+    },
+  }));
+
+  jest.unstable_mockModule('../src/infra/notifications/notify.js', () => ({
+    notifyUsers: jest.fn(),
+    notifyShipmentUsers: jest.fn(),
+  }));
+
+  const service = await import('../src/modules/invitations/invitations.service.js');
+  const jwt = await import('jsonwebtoken');
+  const { env } = await import('../src/env.js');
+  const token = jwt.default.sign(
+    {
+      type: 'COMPANY_INVITATION',
+      invitationId: 'invitation-id-1',
+      email: 'invited@example.com',
+      role: 'VIEWER',
+      organizationId: 'org-id-1',
+    },
+    env.JWT_SECRET,
+    { expiresIn: 3600 },
+  );
+
+  return { service, token };
+}
+
 describe('Password hashing — invitation acceptance flow', () => {
   beforeEach(() => {
     jest.resetModules();
@@ -178,30 +249,10 @@ describe('Password hashing — invitation acceptance flow', () => {
       },
     );
 
-    jest.unstable_mockModule('../src/modules/users/users.repo.js', () => ({
-      createUser: jest.fn(),
-      findUserByEmail: jest.fn<(...args: unknown[]) => Promise<null>>().mockResolvedValue(null),
-      findUserById: jest.fn(),
-      findUsersByOrganizationId: jest.fn(),
-    }));
+    const { service, token } = await loadInvitationService(mockCreate, null);
 
-    jest.unstable_mockModule(
-      '../src/modules/users/users.model.js',
-      () => makeModelMock(mockCreate, jest.fn(), jest.fn()),
-    );
-
-    const service = await import('../src/modules/users/users.service.js');
-
-    const invitation = await service.generateInvitationLink({
-      email: 'invited@example.com',
-      role: 'VIEWER',
-      inviterUserId: 'admin-1',
-      inviterRole: 'ADMIN',
-      organizationId: 'org-id-1',
-    });
-
-    await service.acceptInvitation({
-      token: invitation.token,
+    await service.acceptInvitationWithPassword({
+      token,
       name: 'New Member',
       password: 'InvitationPass99!',
     });
@@ -218,58 +269,26 @@ describe('Password hashing — invitation acceptance flow', () => {
       .fn<(...args: unknown[]) => Promise<ReturnType<typeof makeUserDoc>>>()
       .mockResolvedValue(makeUserDoc());
 
-    jest.unstable_mockModule('../src/modules/users/users.repo.js', () => ({
-      createUser: jest.fn(),
-      findUserByEmail: jest
-        .fn<(...args: unknown[]) => Promise<ReturnType<typeof makeUserDoc>>>()
-        .mockResolvedValue(makeUserDoc({ email: 'invited@example.com' })),
-      findUserById: jest.fn(),
-      findUsersByOrganizationId: jest.fn(),
-    }));
-
-    jest.unstable_mockModule(
-      '../src/modules/users/users.model.js',
-      () => makeModelMock(mockCreate, jest.fn(), jest.fn()),
-    );
-
-    const service = await import('../src/modules/users/users.service.js');
-
-    const jwt = await import('jsonwebtoken');
-    const { env } = await import('../src/env.js');
-    const token = jwt.default.sign(
-      {
-        type: 'USER_INVITATION',
-        email: 'invited@example.com',
-        role: 'VIEWER',
-        organizationId: 'org-1',
-        invitedBy: 'admin-1',
-      },
-      env.JWT_SECRET,
-      { expiresIn: 3600 },
+    const { service, token } = await loadInvitationService(
+      mockCreate,
+      makeUserDoc({ email: 'invited@example.com' }),
     );
 
     await expect(
-      service.acceptInvitation({ token, name: 'Dup User', password: 'pass123' }),
+      service.acceptInvitationWithPassword({ token, name: 'Dup User', password: 'pass123' }),
     ).rejects.toThrow('Email already in use');
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it('throws on invalid invitation token', async () => {
-    jest.unstable_mockModule('../src/modules/users/users.repo.js', () => ({
-      createUser: jest.fn(),
-      findUserByEmail: jest.fn<(...args: unknown[]) => Promise<null>>().mockResolvedValue(null),
-      findUserById: jest.fn(),
-      findUsersByOrganizationId: jest.fn(),
-    }));
-
-    jest.unstable_mockModule(
-      '../src/modules/users/users.model.js',
-      () => makeModelMock(jest.fn(), jest.fn(), jest.fn()),
-    );
-
-    const service = await import('../src/modules/users/users.service.js');
+    const { service } = await loadInvitationService(jest.fn(), null);
 
     await expect(
-      service.acceptInvitation({ token: 'not-a-valid-jwt', name: 'X', password: 'pass' }),
+      service.acceptInvitationWithPassword({
+        token: 'not-a-valid-jwt',
+        name: 'X',
+        password: 'pass',
+      }),
     ).rejects.toThrow('Invalid or expired invitation token');
   });
 });

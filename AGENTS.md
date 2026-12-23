@@ -11,6 +11,7 @@ Stack: TypeScript Strict · Express · MongoDB/Mongoose · Zod · JWT+Redis · J
 - **`TODO.md` is the canonical work tracker** (Parts 1–4). Check it before inventing tasks; several known-failing tests are tracked there with owners/plans.
 - **Tests gate CI** (TODO H4.2): `ci.yml` enforces deps-audit/typecheck/build/lint/docker **and** the full `npm test` suite (mongo + redis services). A red suite blocks merge.
 - **Auth policy (decided 2026-08-25):** signup always assigns `VIEWER` — never implement email-domain-based role elevation (#147 resolved Option A). Elevation is invitations-only.
+- **Invitations (#1202):** `/api/company/invitations*` (`src/modules/invitations/`, DB-persisted) is the only invitation flow. The stateless `/api/users/invitations*` routes are retired — do not reintroduce them.
 - **Chain direction:** Stellar integration moves behind a `ChainAdapter` port (simulated vs Soroban); the legacy `stellar.service.ts` was removed (#1082), so chain code only touches the port and factory. The simulated adapter's manage-data ops are placeholders and escrow moves no funds. See TODO Part 3 before touching chain code.
 - **Realtime event names** come from `src/shared/types/socketEvents.ts` constants — never string literals (`telemetry_update`/`payment_status_changed` are dead names; live: `location:update`, `shipment:status`, `anomaly:detected`, `settlement:status`).
 

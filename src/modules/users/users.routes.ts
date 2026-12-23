@@ -3,16 +3,11 @@ import { asyncHandler } from '../../shared/http/asyncHandler.js';
 import { validateRequest } from '../../shared/validation/validate.js';
 import { z } from 'zod';
 import {
-  AcceptInvitationBodySchema,
-  CreateInvitationBodySchema,
   CreateUserBodySchema,
   ListUsersQuerySchema,
   UpdateCurrentUserBodySchema,
-  VerifyInvitationQuerySchema,
 } from './users.validation.js';
 import {
-  acceptInvitationController,
-  createInvitationController,
   createUserController,
   createTeamMemberController,
   deleteCurrentUserController,
@@ -20,7 +15,6 @@ import {
   getCurrentUserController,
   listUsersController,
   updateCurrentUserController,
-  verifyInvitationController,
 } from './users.controller.js';
 import { requireAuth } from '../../shared/middleware/requireAuth.js';
 import { requireRole } from '../../shared/middleware/requireRole.js';
@@ -62,23 +56,6 @@ usersRouter.post(
   requireRole(UserRole.ADMIN, UserRole.SUPER_ADMIN),
   validateRequest({ body: CreateUserBodySchema }),
   asyncHandler(createTeamMemberController)
-);
-usersRouter.post(
-  '/invitations',
-  requireAuth,
-  requireRole(UserRole.ADMIN, UserRole.SUPER_ADMIN),
-  validateRequest({ body: CreateInvitationBodySchema }),
-  asyncHandler(createInvitationController)
-);
-usersRouter.get(
-  '/invitations/verify',
-  validateRequest({ query: VerifyInvitationQuerySchema }),
-  asyncHandler(verifyInvitationController)
-);
-usersRouter.post(
-  '/invitations/accept',
-  validateRequest({ body: AcceptInvitationBodySchema }),
-  asyncHandler(acceptInvitationController)
 );
 
 usersRouter.get(

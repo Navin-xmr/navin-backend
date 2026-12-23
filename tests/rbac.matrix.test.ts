@@ -256,10 +256,18 @@ await jest.unstable_mockModule('../src/modules/users/users.service.js', () => ({
     nextCursor: null,
   }),
   deleteUser: jest.fn().mockResolvedValue({ _id: 'user-deleted' }),
-  generateInvitationLink: jest.fn().mockResolvedValue({ token: 'invite-token' }),
-  verifyInvitationToken: jest.fn().mockReturnValue({ email: 'invite@test.com' }),
-  acceptInvitation: jest.fn().mockResolvedValue({ _id: 'user-accepted' }),
   getCurrentUser: jest.fn().mockResolvedValue({ _id: 'user-1', role: 'ADMIN' }),
+}));
+
+await jest.unstable_mockModule('../src/modules/invitations/invitations.service.js', () => ({
+  createAndSendInvitation: jest.fn<any>().mockResolvedValue({ id: 'invitation-1' }),
+  listOrganizationInvitations: jest
+    .fn<any>()
+    .mockResolvedValue({ data: [], total: 0, hasMore: false, nextCursor: null }),
+  resendInvitation: jest.fn<any>().mockResolvedValue({ id: 'invitation-1' }),
+  revokeInvitationById: jest.fn<any>().mockResolvedValue({ _id: 'invitation-1' }),
+  getInvitationInfo: jest.fn<any>().mockResolvedValue({ email: 'invite@test.com' }),
+  acceptInvitationWithPassword: jest.fn<any>().mockResolvedValue({ user: { id: 'user-accepted' } }),
 }));
 
 await jest.unstable_mockModule('../src/modules/webhooks/iot.service.js', () => ({
@@ -615,6 +623,60 @@ describe('RBAC Matrix Integration Tests', () => {
           } else {
             expect(res.status).toBe(403);
           }
+        });
+      }
+    });
+
+    describe('Company invitation route role matrix', () => {
+      const allowedRoles: Role[] = [UserRole.ADMIN, UserRole.SUPER_ADMIN];
+      const cases = [
+        {
+          key: 'POST /api/company/invitations',
+          method: 'post',
+          path: '/api/company/invitations',
+          body: { email: 'invitee@test.com', role: UserRole.VIEWER },
+          success: 201,
+        },
+        {
+          key: 'GET /api/company/invitations',
+          method: 'get',
+          path: '/api/company/invitations',
+          success: 200,
+        },
+        {
+          key: 'POST /api/company/invitations/:id/resend',
+          method: 'post',
+          path: '/api/company/invitations/rbac-invitation-id/resend',
+          success: 200,
+        },
+        {
+          key: 'DELETE /api/company/invitations/:id',
+          method: 'delete',
+          path: '/api/company/invitations/rbac-invitation-id',
+          success: 200,
+        },
+      ] as const;
+
+      for (const endpoint of cases) {
+        const send = () => {
+          const routeRequest = request(app)[endpoint.method](endpoint.path);
+          return 'body' in endpoint ? routeRequest.send(endpoint.body) : routeRequest;
+        };
+
+        for (const role of PAYMENT_ROLES) {
+          const shouldAllow = allowedRoles.includes(role);
+
+          it(`${role} ${shouldAllow ? 'should access' : 'should NOT access'} ${endpoint.key}`, async () => {
+            const res = await send().set('Authorization', `Bearer ${generateToken(role)}`);
+
+            expect(res.status).toBe(shouldAllow ? endpoint.success : 403);
+          });
+        }
+
+        it(`should reject unauthenticated ${endpoint.key} with 401`, async () => {
+          const res = await send();
+
+          expect(res.status).toBe(401);
         });
       }
     });
