@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** removed the stateless invitation routes `POST /api/users/invitations`, `GET /api/users/invitations/verify` and `POST /api/users/invitations/accept`. Use `POST /api/company/invitations`, `GET /api/company/invitations/info` and `POST /api/company/invitations/accept`. Outstanding tokens from the old routes are no longer accepted; re-invite those users (#1202).
+
 ### Changed
 
 - `ChainShipmentMapping` is now the single source of truth for on-chain shipment ids. Removed the `ShipmentChainId` and `ShipmentChainIdSequence` models and their repository, and moved all callers to `chainShipmentMapping.repo.ts`. **Requires `npm run migrate:up` with the API and workers stopped** (#1199).

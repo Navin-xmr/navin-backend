@@ -63,6 +63,10 @@ issue.md
 # Captured output from npm run lint:openapi. Regenerate locally as needed.
 lint_output.txt
 
+# Generated report output. Regenerate locally with the reports/generate-*.js scripts.
+/reports/*.html
+/reports/issues-data.json
+
 # Editor / tool scratch files
 *.tmp
 *.bak

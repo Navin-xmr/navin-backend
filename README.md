@@ -257,7 +257,7 @@ User roles determine which endpoints they can access:
 | `DRIVER` | Field operator (invitable today) | Drivers — assignable via invitations; no role-guarded routes yet |
 | `CUSTOMER` | Minimal read access | External parties (tracking only) |
 
-> Signup always assigns `VIEWER`; elevated roles are granted via invitations (`POST /api/users/invitations`) — never self-declared.
+> Signup always assigns `VIEWER`; elevated roles are granted via invitations (`POST /api/company/invitations`) — never self-declared.
 
 If your role lacks permissions, you'll receive:
 
@@ -505,13 +505,11 @@ Summary of the main surfaces — **the full, authoritative reference is [docs/sw
 | `GET` | `/api/users/me` | Yes | Any | Current user profile |
 | `GET` | `/api/users` | Yes | MANAGER+ | List organization users (cursor or offset) |
 | `POST` / `DELETE` | `/api/users[/{id}]` | Yes | ADMIN+ | Create / soft-delete users |
-| `POST` | `/api/users/invitations` | Yes | ADMIN+ | Generate invitation link |
-| `GET` / `POST` | `/api/users/invitations/verify`, `/accept` | No | — | Verify token / accept invitation |
 | `GET` / `POST` | `/api/company/invitations` | Yes | ADMIN+ | List / create persistent invitations |
 | `POST` / `DELETE` | `/api/company/invitations/{id}/resend`, `/api/company/invitations/{id}` | Yes | ADMIN+ | Resend / revoke invitation |
 | `GET` / `POST` | `/api/company/invitations/info`, `/accept` | No | — | Public invitation preview / accept |
 
-> **Canonical invitation surfaces:** `/api/company/invitations*` for persistent company invitations and `/api/users/invitations*` for invitation links; signup always assigns `VIEWER`.
+> **Canonical invitation surface:** `/api/company/invitations*` (DB-persisted, revocable). The stateless `/api/users/invitations*` routes were removed (#1202); signup always assigns `VIEWER`.
 
 ### Organizations
 | Method | Path | Auth | Role | Description |

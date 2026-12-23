@@ -1,9 +1,5 @@
 import { z } from 'zod';
-import {
-  PASSWORD_MIN_LENGTH,
-  PASSWORD_MIN_LENGTH_MESSAGE,
-  UserRole,
-} from '../../shared/constants/index.js';
+import { UserRole } from '../../shared/constants/index.js';
 
 /**
  * Body schema for `POST /api/users` and `POST /api/users/team`.
@@ -17,40 +13,6 @@ export const CreateUserBodySchema = z.object({
   role: z.nativeEnum(UserRole).default(UserRole.VIEWER),
   /** On-chain carrier address (#1042) — DRIVER users with one get carrier-whitelisted. */
   walletAddress: z.string().optional(),
-});
-
-/**
- * Body schema for `POST /api/users/invitations`.
- *
- * Business domain: invite a teammate by email with an intended role before they
- * set a password. Role is required (no default) so invitations never silently
- * create elevated accounts without an explicit admin choice.
- */
-export const CreateInvitationBodySchema = z.object({
-  email: z.string().email(),
-  role: z.nativeEnum(UserRole),
-});
-
-/**
- * Query schema for `GET /api/users/invitations/verify`.
- *
- * Business domain: validate an invitation token from the email link before the
- * accept UI collects name/password — avoids starting accept with a dead token.
- */
-export const VerifyInvitationQuerySchema = z.object({
-  token: z.string().trim().min(1),
-});
-
-/**
- * Body schema for `POST /api/users/invitations/accept`.
- *
- * Business domain: convert a pending invitation into a real user with credentials.
- * Password policy matches signup so invited users cannot bypass length requirements.
- */
-export const AcceptInvitationBodySchema = z.object({
-  token: z.string().trim().min(1),
-  name: z.string().trim().min(1),
-  password: z.string().min(PASSWORD_MIN_LENGTH, PASSWORD_MIN_LENGTH_MESSAGE),
 });
 
 /**
@@ -95,8 +57,5 @@ export const UpdateCurrentUserBodySchema = z.object({
 });
 
 export type CreateUserBody = z.infer<typeof CreateUserBodySchema>;
-export type CreateInvitationBody = z.infer<typeof CreateInvitationBodySchema>;
-export type VerifyInvitationQuery = z.infer<typeof VerifyInvitationQuerySchema>;
-export type AcceptInvitationBody = z.infer<typeof AcceptInvitationBodySchema>;
 export type ListUsersQuery = z.infer<typeof ListUsersQuerySchema>;
 export type UpdateCurrentUserBody = z.infer<typeof UpdateCurrentUserBodySchema>;

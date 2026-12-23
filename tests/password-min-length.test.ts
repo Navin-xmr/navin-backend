@@ -2,10 +2,8 @@ import { describe, expect, it } from '@jest/globals';
 import request from 'supertest';
 import { PASSWORD_MIN_LENGTH, PASSWORD_MIN_LENGTH_MESSAGE } from '../src/shared/constants/index.js';
 import { SignupBodySchema, ResetPasswordBodySchema } from '../src/modules/auth/auth.validation.js';
-import {
-  AcceptInvitationBodySchema,
-  CreateUserBodySchema,
-} from '../src/modules/users/users.validation.js';
+import { CreateUserBodySchema } from '../src/modules/users/users.validation.js';
+import { AcceptInvitationBodySchema } from '../src/modules/invitations/invitations.validation.js';
 import { buildApp } from '../src/app.js';
 
 describe('Password minLength standardization', () => {
@@ -86,8 +84,8 @@ describe('Password minLength standardization', () => {
     expect(JSON.stringify(res.body)).toContain('8 characters');
   });
 
-  it('POST /api/users/invitations/accept rejects 7-char password', async () => {
-    const res = await request(app).post('/api/users/invitations/accept').send({
+  it('POST /api/company/invitations/accept rejects 7-char password', async () => {
+    const res = await request(app).post('/api/company/invitations/accept').send({
       token: 'any-token',
       name: 'Invited User',
       password: shortPassword,

@@ -1,6 +1,8 @@
 import { jest, describe, it, expect, beforeEach, beforeAll } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import { createEmailServiceMock } from './helpers/mocks.js';
+import type { sendEmail } from '../src/services/email.service.js';
+import type { AuditLogParams } from '../src/shared/utils/auditLog.js';
 
 // Mock data
 type InvitationRecord = Record<string, unknown> & {
@@ -15,7 +17,15 @@ const invitations: InvitationRecord[] = [];
 const users: Record<string, unknown>[] = [];
 const organizations: Record<string, unknown>[] = [];
 
-await jest.unstable_mockModule('../src/services/email.service.js', () => createEmailServiceMock());
+const mockSendEmail = jest.fn<typeof sendEmail>().mockResolvedValue(undefined);
+const mockAuditLog = jest.fn<(params: AuditLogParams) => void>();
+
+await jest.unstable_mockModule('../src/services/email.service.js', () =>
+  createEmailServiceMock({ sendEmail: mockSendEmail })
+);
+await jest.unstable_mockModule('../src/shared/utils/auditLog.js', () => ({
+  auditLog: mockAuditLog,
+}));
 
 await jest.unstable_mockModule('../src/modules/users/users.model.js', () => {
   const UserModel = {
@@ -303,5 +313,141 @@ describe('#352 - Persistent Invitations Model', () => {
     await expect(
       createAndSendInvitation(invitationArgs({ email: 'another-admin@test.com', role: 'ADMIN' }))
     ).rejects.toMatchObject({ statusCode: 403, code: ErrorCodes.FORBIDDEN });
+  });
+
+  it('should write a USER_INVITED audit log on success', async () => {
+    await createAndSendInvitation(invitationArgs({ email: 'audit@test.com', role: 'MANAGER' }));
+
+    expect(mockAuditLog).toHaveBeenCalledTimes(1);
+    expect(mockAuditLog).toHaveBeenCalledWith({
+      userId: 'user-1',
+      action: 'USER_INVITED',
+      resourceId: 'user-1',
+      timestamp: expect.any(Date),
+      metadata: { invitedEmail: 'audit@test.com', role: 'MANAGER', organizationId: 'org-1' },
+    });
+  });
+
+  it('should not audit or email a rejected invitation', async () => {
+    await expect(
+      createAndSendInvitation(invitationArgs({ email: 'another-admin@test.com', role: 'ADMIN' }))
+    ).rejects.toMatchObject({ statusCode: 403, code: ErrorCodes.FORBIDDEN });
+
+    expect(mockAuditLog).not.toHaveBeenCalled();
+    expect(mockSendEmail).not.toHaveBeenCalled();
+  });
+
+  it('should reject missing organization context without persisting or emailing', async () => {
+    await expect(
+      createAndSendInvitation(invitationArgs({ email: 'no-org@test.com', organizationId: '' }))
+    ).rejects.toMatchObject({ statusCode: 403, code: ErrorCodes.FORBIDDEN });
+
+    expect(invitations).toHaveLength(0);
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockAuditLog).not.toHaveBeenCalled();
+  });
+
+  it('should reject SUPER_ADMIN invitations', async () => {
+    await expect(
+      createAndSendInvitation(invitationArgs({ email: 'root@test.com', role: 'SUPER_ADMIN' }))
+    ).rejects.toMatchObject({ statusCode: 400, code: 'INVALID_ROLE' });
+
+    expect(invitations).toHaveLength(0);
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockAuditLog).not.toHaveBeenCalled();
+  });
+
+  it('should reject an email that already belongs to a user', async () => {
+    await expect(
+      createAndSendInvitation(invitationArgs({ email: 'admin@test.com' }))
+    ).rejects.toMatchObject({ statusCode: 409, code: 'EMAIL_TAKEN' });
+
+    expect(invitations).toHaveLength(0);
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockAuditLog).not.toHaveBeenCalled();
+  });
+
+  it('should email the invitee a link containing the invitation token', async () => {
+    const result = await createAndSendInvitation(invitationArgs({ email: 'link@test.com' }));
+
+    expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    const [email] = mockSendEmail.mock.calls[0];
+    expect(email.to).toBe('link@test.com');
+    expect(email.html).toContain(
+      `/invitations/accept?token=${encodeURIComponent(result.token)}`
+    );
+  });
+
+  it('should mark an expired invitation EXPIRED on acceptance without creating a user', async () => {
+    const result = await createAndSendInvitation(invitationArgs({ email: 'late@test.com' }));
+    invitations[0].expiresAt = new Date(Date.now() - 1000);
+
+    await expect(
+      acceptInvitationWithPassword({
+        token: result.token,
+        name: 'Late User',
+        password: 'SecurePass123',
+      })
+    ).rejects.toMatchObject({ statusCode: 400, code: ErrorCodes.BAD_REQUEST });
+
+    expect(invitations[0].status).toBe('EXPIRED');
+    expect(users).toHaveLength(1);
+  });
+
+  it('should reject accepting the same invitation twice', async () => {
+    const result = await createAndSendInvitation(invitationArgs({ email: 'twice@test.com' }));
+    const body = { token: result.token, name: 'Once Only', password: 'SecurePass123' };
+
+    await acceptInvitationWithPassword(body);
+
+    await expect(acceptInvitationWithPassword(body)).rejects.toMatchObject({
+      statusCode: 400,
+      code: ErrorCodes.BAD_REQUEST,
+    });
+    expect(users).toHaveLength(2);
+  });
+
+  it('should reject expired and malformed tokens with 401', async () => {
+    const expiredToken = jwt.sign(
+      {
+        type: 'COMPANY_INVITATION',
+        invitationId: 'any-invitation-id',
+        email: 'old@test.com',
+        role: 'VIEWER',
+        organizationId: 'org-1',
+        exp: Math.floor(Date.now() / 1000) - 60,
+      },
+      jwtSecret
+    );
+
+    for (const token of [expiredToken, 'not-a-token']) {
+      const expected = { statusCode: 401, code: ErrorCodes.UNAUTHORIZED };
+      await expect(getInvitationInfo(token)).rejects.toMatchObject(expected);
+      await expect(
+        acceptInvitationWithPassword({ token, name: 'X', password: 'SecurePass123' })
+      ).rejects.toMatchObject(expected);
+    }
+    expect(users).toHaveLength(1);
+  });
+
+  it('should reject a retired USER_INVITATION token with 400', async () => {
+    const legacyToken = jwt.sign(
+      {
+        type: 'USER_INVITATION',
+        email: 'legacy@test.com',
+        role: 'VIEWER',
+        organizationId: 'org-1',
+        invitedBy: 'user-1',
+      },
+      jwtSecret,
+      { expiresIn: '1h' }
+    );
+    const expected = { statusCode: 400, code: ErrorCodes.BAD_REQUEST };
+
+    await expect(getInvitationInfo(legacyToken)).rejects.toMatchObject(expected);
+    await expect(
+      acceptInvitationWithPassword({ token: legacyToken, name: 'X', password: 'SecurePass123' })
+    ).rejects.toMatchObject(expected);
+    expect(users).toHaveLength(1);
   });
 });

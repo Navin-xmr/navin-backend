@@ -1,6 +1,7 @@
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import { NotificationModel, type INotification } from './notifications.model.js';
 import { offsetSkip } from '../../shared/utils/pagination.js';
+import { escapeRegex } from '../../shared/utils/regex.js';
 import type { GetNotificationsQuery } from './notifications.validation.js';
 import type { FilterQuery } from 'mongoose';
 
@@ -30,9 +31,10 @@ export async function getNotificationsService(
   }
 
   if (q) {
+    const escaped = escapeRegex(q);
     filter.$or = [
-      { title: { $regex: q, $options: 'i' } },
-      { description: { $regex: q, $options: 'i' } },
+      { title: { $regex: escaped, $options: 'i' } },
+      { description: { $regex: escaped, $options: 'i' } },
     ];
   }
 
