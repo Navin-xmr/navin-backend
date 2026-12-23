@@ -21,6 +21,7 @@ await jest.unstable_mockModule('../src/infra/redis/tokenBlocklist.js', () => ({
 const { ledgerRouter } = await import('../src/modules/ledger/ledger.routes.js');
 const { errorMiddleware } = await import('../src/shared/http/errorMiddleware.js');
 const { LedgerBlock } = await import('../src/modules/ledger/ledger.model.js');
+const { Shipment } = await import('../src/modules/shipments/shipments.model.js');
 const { createLedgerBlock } = await import('../src/modules/ledger/ledger.repo.js');
 const { config } = await import('../src/config/index.js');
 
@@ -31,10 +32,11 @@ app.use(errorMiddleware());
 
 const CONTRACT = 'CACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAINCW';
 const TX_HASH = 'ab'.repeat(32);
+const ORG_ID = new Types.ObjectId().toString();
 
 const tokenFor = (role: UserRole) =>
   signToken(
-    { userId: new Types.ObjectId().toString(), role, jti: randomUUID() },
+    { userId: new Types.ObjectId().toString(), role, organizationId: ORG_ID, jti: randomUUID() },
     { expiresIn: '1h' }
   );
 const verificationUrl = (id: unknown) => `/api/ledger/blocks/${String(id)}/verification`;
@@ -56,8 +58,20 @@ function recomputeHash(payload: unknown): string {
     .digest('hex');
 }
 
+/** Shipment owned by the caller's organization, so its blocks are visible to `tokenFor` users. */
+async function seedShipment(): Promise<Types.ObjectId> {
+  const shipment = await Shipment.create({
+    trackingNumber: randomUUID(),
+    origin: 'Lagos',
+    destination: 'Accra',
+    enterpriseId: ORG_ID,
+    logisticsId: new Types.ObjectId(),
+  });
+  return new Types.ObjectId(String(shipment._id));
+}
+
 async function seedBlock(extra: Record<string, unknown> = {}) {
-  const shipmentId = new Types.ObjectId().toString();
+  const shipmentId = (await seedShipment()).toString();
   const canonical = buildCanonicalShipmentPayload({
     shipmentId,
     event: 'IN_TRANSIT',
@@ -83,7 +97,7 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
-  await LedgerBlock.deleteMany({});
+  await Promise.all([LedgerBlock.deleteMany({}), Shipment.deleteMany({})]);
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -141,7 +155,7 @@ describe('GET /api/ledger/blocks/:id/verification — bundle v2 (#1046)', () => 
 
   it('falls back to the configured network/contract for legacy blocks and nulls the rest', async () => {
     const legacy = await LedgerBlock.collection.insertOne({
-      shipmentId: new Types.ObjectId(),
+      shipmentId: await seedShipment(),
       milestoneEvent: 'IN_TRANSIT',
       blockNumber: 0,
       timestamp: new Date(),

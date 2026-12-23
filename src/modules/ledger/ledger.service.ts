@@ -1,10 +1,11 @@
-import { isValidObjectId } from 'mongoose';
+import { isValidObjectId, type Types } from 'mongoose';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import * as ledgerRepo from './ledger.repo.js';
 import type { LedgerBlockInput } from './ledger.repo.js';
 import { MilestoneEvent } from '../../shared/types/shipment.js';
 import { logger } from '../../shared/logger/logger.js';
 import { config } from '../../config/index.js';
+import { UserRole } from '../../shared/constants/index.js';
 import { getChainAdapter } from '../../services/chain/factory.js';
 import * as paymentsRepo from '../payments/payments.repo.js';
 import { Shipment } from '../shipments/shipments.model.js';
@@ -30,18 +31,71 @@ export async function createLedgerBlockService(input: LedgerBlockInput) {
   return block;
 }
 
-export async function getLedgerBlocksService(params: {
-  shipmentId?: string;
-  milestoneEvent?: MilestoneEvent;
-  limit: number;
-  cursor?: string;
-}) {
-  return ledgerRepo.getLedgerBlocks(params);
+/** Identity of the caller, used to scope ledger block reads to their organization. */
+export interface LedgerAccessContext {
+  organizationId?: string;
+  role?: string;
 }
 
-export async function getLedgerBlockByIdService(id: string) {
+/**
+ * Resolves the organization a caller's block reads are limited to.
+ * @returns The organization id, or null for SUPER_ADMIN (cross-organization access).
+ * @throws {AppError} 403 when a non-SUPER_ADMIN caller has no organization.
+ */
+function resolveOrganizationScope(access: LedgerAccessContext): string | null {
+  if (access.role === UserRole.SUPER_ADMIN) {
+    return null;
+  }
+  if (!access.organizationId || !isValidObjectId(access.organizationId)) {
+    throw new AppError(403, 'Forbidden: no organization access to ledger', ErrorCodes.FORBIDDEN);
+  }
+  return access.organizationId;
+}
+
+/**
+ * Ids of the shipments an organization is a party to, optionally narrowed to one shipment.
+ * `distinct` bypasses the soft-delete hook on purpose: ledger blocks are an audit record, so
+ * the parties keep access to them after the shipment is deleted.
+ */
+async function findOrganizationShipmentIds(
+  organizationId: string,
+  shipmentId?: string | Types.ObjectId
+): Promise<string[]> {
+  return Shipment.distinct('_id', {
+    ...(shipmentId && { _id: shipmentId }),
+    $or: [{ enterpriseId: organizationId }, { logisticsId: organizationId }],
+  });
+}
+
+export async function getLedgerBlocksService(
+  params: {
+    shipmentId?: string;
+    milestoneEvent?: MilestoneEvent;
+    limit: number;
+    cursor?: string;
+  },
+  access: LedgerAccessContext
+) {
+  const organizationId = resolveOrganizationScope(access);
+  if (organizationId === null) {
+    return ledgerRepo.getLedgerBlocks(params);
+  }
+  const shipmentIds = await findOrganizationShipmentIds(organizationId, params.shipmentId);
+  return ledgerRepo.getLedgerBlocks({ ...params, shipmentIds });
+}
+
+/**
+ * Retrieves a block visible to the caller. A block of another organization gives the same 404
+ * as a missing one, so the response never confirms that it exists.
+ */
+export async function getLedgerBlockByIdService(id: string, access: LedgerAccessContext) {
+  const organizationId = resolveOrganizationScope(access);
   const block = await ledgerRepo.getLedgerBlockById(id);
-  if (!block) {
+  const visible =
+    block !== null &&
+    (organizationId === null ||
+      (await findOrganizationShipmentIds(organizationId, block.shipmentId)).length > 0);
+  if (!visible) {
     throw new AppError(404, 'Ledger block not found', ErrorCodes.LEDGER_BLOCK_NOT_FOUND);
   }
   return block;
@@ -80,9 +134,10 @@ function stringOrNull(value: unknown): string | null {
 }
 
 export async function getLedgerBlockVerificationService(
-  id: string
+  id: string,
+  access: LedgerAccessContext
 ): Promise<LedgerVerificationBundle> {
-  const block = await getLedgerBlockByIdService(id);
+  const block = await getLedgerBlockByIdService(id, access);
   const stored = block as unknown as {
     canonicalPayload?: unknown;
     network?: 'testnet' | 'public';
