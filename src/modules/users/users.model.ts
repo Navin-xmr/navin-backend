@@ -2,6 +2,7 @@ import { UserRole } from '../../shared/constants/index.js';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
 import mongoose from 'mongoose';
 import { IUser } from '../../shared/types/user.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 // Re-export OrganizationModel and OrganizationType from organizations module for backward compatibility
 export { OrganizationType } from '../../shared/types/user.js';
@@ -19,7 +20,6 @@ const UserSchema = new mongoose.Schema(
     phoneVerified: { type: Boolean, default: false },
     twoFactorSecret: { type: String, required: false },
     twoFactorEnabled: { type: Boolean, default: false },
-    deletedAt: { type: Date, default: null },
     // 2FA / TOTP fields
     totpSecret: { type: String, required: false, default: null },
     totpEnabled: { type: Boolean, default: false },
@@ -51,13 +51,6 @@ UserSchema.methods.toJSON = function () {
 };
 
 // Soft delete middleware
-UserSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-UserSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+UserSchema.plugin(softDeletePlugin);
 export const UserModel = mongoose.model<IUser>('User', UserSchema);
 export { UserRole };

@@ -1,5 +1,6 @@
 import { Schema, Types, model } from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 export interface IAuditLog {
   _id: string;
@@ -22,7 +23,6 @@ const AuditLogSchema = new Schema(
     resourceId: { type: String, required: true, trim: true },
     timestamp: { type: Date, required: true },
     metadata: { type: Schema.Types.Mixed },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true, strict: true }
 );
@@ -34,13 +34,5 @@ AuditLogSchema.index({ userId: 1, timestamp: -1, _id: -1 });
 AuditLogSchema.index({ action: 1, timestamp: -1, _id: -1 });
 AuditLogSchema.index({ resource: 1, timestamp: -1, _id: -1 });
 AuditLogSchema.index({ resourceId: 1, timestamp: -1, _id: -1 });
-
-AuditLogSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-AuditLogSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+AuditLogSchema.plugin(softDeletePlugin);
 export const AuditLog = model<IAuditLog>('AuditLog', AuditLogSchema);

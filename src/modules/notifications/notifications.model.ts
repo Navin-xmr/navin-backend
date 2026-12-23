@@ -1,5 +1,6 @@
 import { Schema, model, Types } from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 export type NotificationType = 'shipments' | 'settlements' | 'system';
 
@@ -43,7 +44,6 @@ const NotificationSchema = new Schema<INotification>(
     actionLabel: { type: String },
     isRead: { type: Boolean, default: false, index: true },
     link: { type: String },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -60,12 +60,5 @@ NotificationSchema.index({ userId: 1, isRead: 1 });
 NotificationSchema.index({ userId: 1, type: 1, timestamp: -1 });
 
 // Soft delete middleware
-NotificationSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-NotificationSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+NotificationSchema.plugin(softDeletePlugin);
 export const NotificationModel = model<INotification>('Notification', NotificationSchema);

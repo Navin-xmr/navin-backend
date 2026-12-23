@@ -1,5 +1,6 @@
 import { Schema, model, Types } from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 export enum PaymentStatus {
   PENDING = 'Pending',
@@ -115,7 +116,6 @@ const PaymentSchema = new Schema<IPayment>(
     escrowRelease: { type: EscrowReleaseSchema },
     refundTxHash: { type: String },
     refundAmount: { type: String },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -129,12 +129,5 @@ PaymentSchema.index({ status: 1 });
 PaymentSchema.index({ stellarTxHash: 1 });
 
 // Soft delete middleware
-PaymentSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-PaymentSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+PaymentSchema.plugin(softDeletePlugin);
 export const PaymentModel = model<IPayment>('Payment', PaymentSchema);
