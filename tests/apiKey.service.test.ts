@@ -1,8 +1,20 @@
-import { describe, expect, beforeEach, it, jest, afterEach, afterAll } from '@jest/globals';
+import { describe, expect, beforeEach, it, jest, afterEach } from '@jest/globals';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
-import { generateApiKey, validateApiKey, revokeApiKey, listApiKeys } from '../src/modules/auth/apiKey.service.js';
+import bcrypt from 'bcrypt';
+import crypto from 'crypto';
+import {
+  generateApiKey,
+  validateApiKey,
+  revokeApiKey,
+  listApiKeys,
+  computeApiKeyDigest,
+} from '../src/modules/auth/apiKey.service.js';
 import { ApiKeyModel } from '../src/modules/auth/apiKey.model.js';
+import {
+  up as applyApiKeyDigestIndexes,
+  down as rollbackApiKeyDigestIndexes,
+} from '../migrations/20261224000000-add-apikey-digest-indexes.js';
 
 describe('API Key Service', () => {
   let mongoServer: MongoMemoryServer;
@@ -175,7 +187,10 @@ describe('API Key Service', () => {
       const orgId = '507f1f77bcf86cd799439011';
 
       const { id } = await generateApiKey({ name: 'Active Key', organizationId: orgId });
-      const { id: revokedId } = await generateApiKey({ name: 'Revoked Key', organizationId: orgId });
+      const { id: revokedId } = await generateApiKey({
+        name: 'Revoked Key',
+        organizationId: orgId,
+      });
 
       await revokeApiKey(revokedId);
 
@@ -185,13 +200,106 @@ describe('API Key Service', () => {
       expect(keys[0].name).toBe('Active Key');
     });
 
-    it('does not expose keyHash', async () => {
+    it('does not expose keyHash or keyDigest', async () => {
       const orgId = '507f1f77bcf86cd799439011';
       await generateApiKey({ name: 'Key 1', organizationId: orgId });
 
       const keys = await listApiKeys(orgId);
 
       expect(keys[0]).not.toHaveProperty('keyHash');
+      expect(keys[0]).not.toHaveProperty('keyDigest');
+    });
+  });
+
+  describe('O(1) indexed digest lookup & backwards compatibility (#1153)', () => {
+    it('resolves a valid key in exactly 1 bcrypt verification among many active keys', async () => {
+      const orgId = '507f1f77bcf86cd799439011';
+      const generated: string[] = [];
+      for (let i = 0; i < 15; i++) {
+        const raw = crypto.randomBytes(32).toString('hex');
+        generated.push(raw);
+        await ApiKeyModel.create({
+          name: `Bulk Key ${i}`,
+          keyHash: await bcrypt.hash(raw, 4),
+          keyDigest: computeApiKeyDigest(raw),
+          keyPrefix: raw.slice(0, 12),
+          organizationId: orgId,
+          isActive: true,
+        });
+      }
+
+      const compareSpy = jest.spyOn(bcrypt, 'compare');
+      const targetKey = generated[14];
+      const result = await validateApiKey(targetKey);
+
+      expect(result.isValid).toBe(true);
+      expect(result.apiKeyDoc?.name).toBe('Bulk Key 14');
+      expect(compareSpy).toHaveBeenCalledTimes(1);
+      compareSpy.mockRestore();
+    });
+
+    it('performs 0 bcrypt comparisons when an invalid key is presented against indexed keys', async () => {
+      const orgId = '507f1f77bcf86cd799439011';
+      for (let i = 0; i < 10; i++) {
+        const raw = crypto.randomBytes(32).toString('hex');
+        await ApiKeyModel.create({
+          name: `Indexed Key ${i}`,
+          keyHash: await bcrypt.hash(raw, 4),
+          keyDigest: computeApiKeyDigest(raw),
+          keyPrefix: raw.slice(0, 12),
+          organizationId: orgId,
+          isActive: true,
+        });
+      }
+
+      const compareSpy = jest.spyOn(bcrypt, 'compare');
+      const findSpy = jest.spyOn(ApiKeyModel, 'find');
+      const result = await validateApiKey('nonexistent-webhook-api-key');
+
+      expect(result.isValid).toBe(false);
+      expect(compareSpy).toHaveBeenCalledTimes(0);
+      expect(findSpy).toHaveBeenCalledTimes(1);
+      compareSpy.mockRestore();
+      findSpy.mockRestore();
+    });
+
+    it('validates and lazily backfills legacy pre-digest keys for subsequent O(1) lookups', async () => {
+      const legacyRaw = crypto.randomBytes(32).toString('hex');
+      const legacyDoc = await ApiKeyModel.create({
+        name: 'Legacy IoT Key',
+        keyHash: await bcrypt.hash(legacyRaw, 4),
+        organizationId: '507f1f77bcf86cd799439011',
+        isActive: true,
+      });
+
+      const first = await validateApiKey(legacyRaw);
+      expect(first.isValid).toBe(true);
+
+      const refreshed = await ApiKeyModel.findById(legacyDoc._id).lean();
+      expect(refreshed?.keyDigest).toBe(computeApiKeyDigest(legacyRaw));
+      expect(refreshed?.keyPrefix).toBe(legacyRaw.slice(0, 12));
+
+      const findSpy = jest.spyOn(ApiKeyModel, 'find');
+      const second = await validateApiKey(legacyRaw);
+      expect(second.isValid).toBe(true);
+      expect(findSpy).not.toHaveBeenCalled();
+      findSpy.mockRestore();
+    });
+
+    it('applies and rolls back apikey digest indexes cleanly via migration', async () => {
+      const db = mongoose.connection.db!;
+      await applyApiKeyDigestIndexes(db);
+      const indexes = await db.collection('apikeys').indexes();
+      const names = indexes.map(idx => idx.name);
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'isActive_1',
+          'keyPrefix_1_isActive_1',
+          'keyDigest_1_isActive_1',
+          'keyDigest_1_unique',
+        ])
+      );
+      await rollbackApiKeyDigestIndexes(db);
     });
   });
 });
