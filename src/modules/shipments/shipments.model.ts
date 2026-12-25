@@ -2,6 +2,7 @@ import { Schema, model, Types } from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
 import { ShipmentStatus } from '../../shared/types/shipment.js';
 import type { IShipment } from '../../shared/types/shipment.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 const MilestoneSchema = new Schema({
   name: { type: String, required: true },
@@ -130,7 +131,6 @@ const ShipmentSchema = new Schema(
       default: [],
     },
     disputes: { type: [DisputeSchema], default: [] },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -156,13 +156,6 @@ ShipmentSchema.index({ trackingNumber: 'text', origin: 'text', destination: 'tex
 ShipmentSchema.index({ chainShipmentId: 1 }, { unique: true, sparse: true });
 
 // Soft delete middleware
-ShipmentSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-ShipmentSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+ShipmentSchema.plugin(softDeletePlugin);
 export const Shipment = model<IShipment>('Shipment', ShipmentSchema);
 export { ShipmentStatus };

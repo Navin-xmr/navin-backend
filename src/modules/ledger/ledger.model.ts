@@ -1,6 +1,7 @@
 import { Schema, model, Types } from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
 import { MilestoneEvent } from '../../shared/types/shipment.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 export interface ILedgerBlock {
   _id: string;
@@ -98,7 +99,6 @@ const LedgerBlockSchema = new Schema(
     },
     actor: { type: String },
     metadata: { type: Schema.Types.Mixed },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -126,12 +126,5 @@ LedgerBlockSchema.index(
 );
 
 // Soft delete middleware
-LedgerBlockSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-LedgerBlockSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+LedgerBlockSchema.plugin(softDeletePlugin);
 export const LedgerBlock = model<ILedgerBlock>('LedgerBlock', LedgerBlockSchema);

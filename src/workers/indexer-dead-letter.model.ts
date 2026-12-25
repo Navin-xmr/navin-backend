@@ -1,5 +1,6 @@
 import mongoose, { Schema } from 'mongoose';
 import { isoDatePlugin } from '../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../shared/plugins/softDeletePlugin.js';
 
 export interface IndexerDeadLetterDocument {
   cursor: string;
@@ -23,7 +24,6 @@ const IndexerDeadLetterSchema = new Schema<IndexerDeadLetterDocument>(
     status: { type: String, enum: ['pending', 'replayed'], default: 'pending', required: true },
     replayError: { type: String },
     replayedAt: { type: Date },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -33,14 +33,7 @@ IndexerDeadLetterSchema.plugin(isoDatePlugin);
 IndexerDeadLetterSchema.index({ status: 1, createdAt: 1 });
 
 // Soft delete middleware — exclude deleted dead letters from all queries.
-IndexerDeadLetterSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-IndexerDeadLetterSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+IndexerDeadLetterSchema.plugin(softDeletePlugin);
 export const IndexerDeadLetterModel =
   mongoose.models.IndexerDeadLetter ||
   mongoose.model<IndexerDeadLetterDocument>('IndexerDeadLetter', IndexerDeadLetterSchema);

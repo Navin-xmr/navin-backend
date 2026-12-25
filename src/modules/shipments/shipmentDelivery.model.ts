@@ -1,5 +1,6 @@
 import { Schema, model, Types } from 'mongoose';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 /** Punctuality of a delivery relative to the shipment deadline (`Shipment.expectedDelivery`). */
 export enum DeliveryClassification {
@@ -70,7 +71,6 @@ const ShipmentDeliverySchema = new Schema(
     },
     success: { type: EventRecordSchema },
     confirmed: { type: EventRecordSchema },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -84,14 +84,7 @@ ShipmentDeliverySchema.index({ shipmentId: 1 }, { sparse: true });
 ShipmentDeliverySchema.index({ carrier: 1, classification: 1 }, { sparse: true });
 
 // Soft delete middleware
-ShipmentDeliverySchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-ShipmentDeliverySchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+ShipmentDeliverySchema.plugin(softDeletePlugin);
 export const ShipmentDelivery = model<IShipmentDelivery>(
   'ShipmentDelivery',
   ShipmentDeliverySchema

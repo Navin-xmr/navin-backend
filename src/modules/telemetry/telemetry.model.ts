@@ -5,6 +5,7 @@ import {
   TelemetryAnchorStatus,
   TELEMETRY_ANOMALY_TYPES,
 } from '../../shared/types/telemetry.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 const TelemetrySchema = new Schema(
   {
@@ -45,7 +46,6 @@ const TelemetrySchema = new Schema(
 
     // Keep the original webhook payload for traceability/auditing.
     rawPayload: { type: Schema.Types.Mixed, required: true },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -65,15 +65,7 @@ TelemetrySchema.index({ verified: 1 });
 TelemetrySchema.index({ isAnomaly: 1, timestamp: -1 });
 TelemetrySchema.index({ shipmentId: 1, isAnomaly: 1, timestamp: -1 });
 TelemetrySchema.index({ anomalyType: 1, timestamp: -1 });
-
-TelemetrySchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments'], function () {
-  this.where({ deletedAt: null });
-});
-
-TelemetrySchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
-
+TelemetrySchema.plugin(softDeletePlugin);
 export const Telemetry = model<ITelemetry>('Telemetry', TelemetrySchema);
 export const TelemetryModel = Telemetry;
 export { TelemetryAnchorStatus };

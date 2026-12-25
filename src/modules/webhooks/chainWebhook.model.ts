@@ -1,6 +1,7 @@
 import mongoose, { Schema } from 'mongoose';
 import { CHAIN_EVENT_NAMES } from '../../shared/types/chain.js';
 import { isoDatePlugin } from '../../shared/plugins/isoDatePlugin.js';
+import { softDeletePlugin } from '../../shared/plugins/softDeletePlugin.js';
 
 export interface ChainWebhookSubscription {
   _id: mongoose.Types.ObjectId;
@@ -32,7 +33,6 @@ const ChainWebhookSubscriptionSchema = new Schema<ChainWebhookSubscription>(
     secretEncrypted: { type: String, required: true, select: false },
     isActive: { type: Boolean, required: true, default: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -41,15 +41,7 @@ ChainWebhookSubscriptionSchema.plugin(isoDatePlugin);
 ChainWebhookSubscriptionSchema.index({ organizationId: 1, isActive: 1 });
 ChainWebhookSubscriptionSchema.index({ endpoint: 1, organizationId: 1 }, { unique: true });
 
-ChainWebhookSubscriptionSchema.pre(
-  ['find', 'findOne', 'findOneAndUpdate', 'countDocuments'],
-  function () {
-    this.where({ deletedAt: null });
-  }
-);
-ChainWebhookSubscriptionSchema.pre('aggregate', function () {
-  this.pipeline().unshift({ $match: { deletedAt: null } });
-});
+ChainWebhookSubscriptionSchema.plugin(softDeletePlugin);
 
 const existingChainWebhookSubscriptionModel = mongoose.models.ChainWebhookSubscription as
   mongoose.Model<ChainWebhookSubscription> | undefined;
