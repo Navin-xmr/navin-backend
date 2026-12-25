@@ -3525,12 +3525,14 @@ paths:
   /api/analytics/summary:
     get:
       operationId: analytics_get_analytics_summary
-      x-required-role: [ADMIN, MANAGER]
+      x-required-role: [ADMIN, MANAGER, SUPER_ADMIN]
       summary: Get KPI summary with 30-day sparklines
       description: |
         Returns dashboard KPIs with 30-day sparklines for visualization.
         Aggregates the last 60 days of shipments into current (last 30 days) vs previous (30-60 days ago) periods.
         Results are cached for 5 minutes.
+
+        **Tenant scoping:** ADMIN and MANAGER always get the summary of their own organization.
       security:
         - bearerAuth: []
       tags:
@@ -3540,7 +3542,9 @@ paths:
           name: organizationId
           schema:
             type: string
-          description: Optional organization ID for scoped analytics
+          description: |
+            Organization to summarize. Honored for SUPER_ADMIN only and ignored for other roles.
+            Defaults to the caller's organization, or all organizations when a SUPER_ADMIN has none.
       responses:
         '200':
           description: KPI summary with sparklines
