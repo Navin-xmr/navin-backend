@@ -199,7 +199,8 @@ considered verified when all three agree.
 
 ### Step 1 — Fetch the verification material
 
-`GET /api/ledger/blocks/:id/verification` (JWT bearer; roles `ADMIN`, `MANAGER`, `VIEWER`).
+`GET /api/ledger/blocks/:id/verification` (JWT bearer; roles `ADMIN`, `MANAGER`, `VIEWER`
+for blocks of their own organization's shipments, `SUPER_ADMIN` for any block).
 
 ```json
 {

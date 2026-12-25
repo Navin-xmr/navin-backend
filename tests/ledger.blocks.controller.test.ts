@@ -27,7 +27,8 @@ describe('GET /api/ledger/blocks controller', () => {
   it('passes the validated ledger block id parameter to the service', async () => {
     getLedgerBlockByIdServiceMock.mockResolvedValue({ _id: 'lb1' });
 
-    const req = { params: { id: 'lb1' } } as unknown as Request;
+    const user = { organizationId: '507f1f77bcf86cd799439021', role: 'VIEWER' };
+    const req = { params: { id: 'lb1' }, user } as unknown as Request;
     const res = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn(),
@@ -35,7 +36,7 @@ describe('GET /api/ledger/blocks controller', () => {
 
     await getLedgerBlockById(req, res);
 
-    expect(getLedgerBlockByIdServiceMock).toHaveBeenCalledWith('lb1');
+    expect(getLedgerBlockByIdServiceMock).toHaveBeenCalledWith('lb1', user);
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
@@ -100,6 +101,7 @@ describe('GET /api/ledger/blocks controller', () => {
 
     const req = {
       query: { milestoneEvent: 'SETTLEMENT_COMPLETED', limit: '10' },
+      user: { organizationId: '507f1f77bcf86cd799439021', role: 'VIEWER' },
     } as unknown as Request;
 
     const res = {
@@ -111,6 +113,7 @@ describe('GET /api/ledger/blocks controller', () => {
 
     expect(getLedgerBlocksServiceMock).toHaveBeenCalledWith(
       expect.objectContaining({ milestoneEvent: 'SETTLEMENT_COMPLETED' }),
+      { organizationId: '507f1f77bcf86cd799439021', role: 'VIEWER' },
     );
   });
 
@@ -249,7 +252,8 @@ describe('GET /api/ledger/blocks controller', () => {
       network: 'testnet',
     });
 
-    const req = { params: { id: 'lb5' } } as any;
+    const user = { organizationId: '507f1f77bcf86cd799439021', role: 'VIEWER' };
+    const req = { params: { id: 'lb5' }, user } as any;
     const res = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn(),
@@ -257,7 +261,7 @@ describe('GET /api/ledger/blocks controller', () => {
 
     await getLedgerBlockVerification(req, res);
 
-    expect(getLedgerBlockVerificationServiceMock).toHaveBeenCalledWith('lb5');
+    expect(getLedgerBlockVerificationServiceMock).toHaveBeenCalledWith('lb5', user);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({

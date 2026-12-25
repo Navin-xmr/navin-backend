@@ -217,6 +217,7 @@ describe('getLedgerBlockVerificationService — canonicalPayload presence (issue
 
       const verification = await getLedgerBlockVerificationService(
         new Types.ObjectId().toHexString(),
+        { role: 'SUPER_ADMIN' },
       );
 
       expect(verification.canonicalPayload).toEqual(canonical);
@@ -241,6 +242,7 @@ describe('getLedgerBlockVerificationService — canonicalPayload presence (issue
 
     const verification = await getLedgerBlockVerificationService(
       new Types.ObjectId().toHexString(),
+      { role: 'SUPER_ADMIN' },
     );
 
     expect(verification).toEqual(

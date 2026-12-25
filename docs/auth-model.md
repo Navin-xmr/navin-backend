@@ -108,7 +108,7 @@ Legend: **Y** = allowed by at least one matching route guard · **—** = not gr
 | Payments — list / get / summary | Y* | Y* | Y* | Y* | Y* | Y* |
 | Payments — create / status update | Y | Y | — | — | — | — |
 | Payments — dispute settlement | — | Y | Y | — | — | — |
-| Ledger — list / get block | — | Y | Y | — | Y | — |
+| Ledger — list / get / verify block (own organization; all for `SUPER_ADMIN`) | Y | Y | Y | — | Y | — |
 | Activity feed — list | Y | Y | Y | — | Y | — |
 | Audit logs (legacy) — list | Y | Y | — | — | — | — |
 

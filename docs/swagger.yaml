@@ -6437,9 +6437,12 @@ paths:
   /api/ledger/blocks:
     get:
       operationId: ledger_get_ledger_blocks
-      x-required-role: [ADMIN, MANAGER, VIEWER]
+      x-required-role: [SUPER_ADMIN, ADMIN, MANAGER, VIEWER]
       summary: List ledger blocks
-      description: Returns a cursor-paginated list of ledger blocks, optionally filtered by shipment or event type.
+      description: >
+        Returns a cursor-paginated list of ledger blocks, optionally filtered by shipment or event type.
+        Results and `meta.total` only cover shipments the caller's organization is a party to
+        (enterprise or logistics). SUPER_ADMIN sees all organizations.
       tags:
         - Ledger
       security:
@@ -6506,7 +6509,7 @@ paths:
                 error:
                   code: ERR_AUTH_INVALID
         '403':
-          description: Forbidden - insufficient role
+          description: Forbidden - insufficient role or no organization
           content:
             application/json:
               schema:
@@ -6520,9 +6523,11 @@ paths:
   /api/ledger/blocks/{id}:
     get:
       operationId: ledger_get_ledger_blocks_id
-      x-required-role: [ADMIN, MANAGER, VIEWER]
+      x-required-role: [SUPER_ADMIN, ADMIN, MANAGER, VIEWER]
       summary: Get a ledger block by ID
-      description: Retrieves a single ledger block by its ObjectId.
+      description: >
+        Retrieves a single ledger block by its ObjectId. The block's shipment must involve the
+        caller's organization (enterprise or logistics). SUPER_ADMIN can read any block.
       tags:
         - Ledger
       security:
@@ -6551,9 +6556,9 @@ paths:
         '401':
           description: Unauthorized
         '403':
-          description: Forbidden - insufficient role
+          description: Forbidden - insufficient role or no organization
         '404':
-          description: Ledger block not found
+          description: Ledger block not found, or it belongs to another organization
           content:
             application/json:
               schema:
@@ -6562,7 +6567,7 @@ paths:
   /api/ledger/blocks/{id}/verification:
     get:
       operationId: ledger_get_ledger_blocks_id_verification
-      x-required-role: [ADMIN, MANAGER, VIEWER]
+      x-required-role: [SUPER_ADMIN, ADMIN, MANAGER, VIEWER]
       summary: Get client-side verification material for a ledger block
       description: |
         Returns everything a client needs to independently verify a ledger block
@@ -6575,6 +6580,9 @@ paths:
         3. Query Horizon (`memo_hash` / `manageData` value) or Soroban RPC
            (`getTransaction` + `getEvents`) for `txHash` on `network` (and `contractId`) and confirm the on-chain
            digest equals `dataHash`.
+
+        The block's shipment must involve the caller's organization (enterprise or logistics).
+        SUPER_ADMIN can read any block.
 
         See `docs/chain-verification.md` for the copy-pasteable browser implementation.
       tags:
@@ -6605,9 +6613,9 @@ paths:
         '401':
           description: Unauthorized
         '403':
-          description: Forbidden - insufficient role
+          description: Forbidden - insufficient role or no organization
         '404':
-          description: Ledger block not found
+          description: Ledger block not found, or it belongs to another organization
           content:
             application/json:
               schema:

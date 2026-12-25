@@ -84,34 +84,38 @@ export interface LedgerBlocksPage {
 
 export async function getLedgerBlocks(filters?: {
   shipmentId?: string;
+  /** Tenant scope: only blocks of these shipments are returned or counted. Omit for no scope. */
+  shipmentIds?: string[];
   milestoneEvent?: MilestoneEvent;
   limit?: number;
   cursor?: string;
 }): Promise<LedgerBlocksPage> {
   const limit = filters?.limit ?? 20;
-  const query: Record<string, unknown> = {};
+  const baseQuery: Record<string, unknown> = {};
 
-  if (filters?.shipmentId) {
-    query.shipmentId = new Types.ObjectId(filters.shipmentId);
+  if (filters?.shipmentId || filters?.shipmentIds) {
+    // Both conditions apply, so a shipment filter can only narrow the tenant scope.
+    baseQuery.shipmentId = {
+      ...(filters.shipmentId && { $eq: new Types.ObjectId(filters.shipmentId) }),
+      ...(filters.shipmentIds && { $in: filters.shipmentIds }),
+    };
   }
 
   if (filters?.milestoneEvent) {
-    query.milestoneEvent = filters.milestoneEvent;
+    baseQuery.milestoneEvent = filters.milestoneEvent;
   }
 
-  if (filters?.cursor) {
-    query._id = { $lt: new Types.ObjectId(filters.cursor) };
-  }
+  const query = {
+    ...baseQuery,
+    ...(filters?.cursor && { _id: { $lt: new Types.ObjectId(filters.cursor) } }),
+  };
 
   const [data, total] = await Promise.all([
     LedgerBlock.find(query)
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit + 1)
       .lean(),
-    LedgerBlock.countDocuments({
-      ...(filters?.shipmentId ? { shipmentId: new Types.ObjectId(filters.shipmentId) } : {}),
-      ...(filters?.milestoneEvent ? { milestoneEvent: filters.milestoneEvent } : {}),
-    }),
+    LedgerBlock.countDocuments(baseQuery),
   ]);
 
   const page = paginateCursor(data, limit);
