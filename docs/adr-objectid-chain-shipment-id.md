@@ -4,6 +4,11 @@
 **Issue:** P11-10 (depends on P11-05)
 **Scope:** How a MongoDB shipment (`_id`, 24-char hex ObjectId) maps to the contract's `u64` shipment id — ownership, uniqueness, creation ordering, collision handling and lifecycle.
 
+> **Update (#1199, 2026-12-22).** The separate `ShipmentChainId` collection was merged into
+> `ChainShipmentMapping`, which is now the only source of truth for on-chain shipment ids. The
+> decision below still holds: the backend allocates ids, and they are permanent. See
+> [Consolidation](#consolidation-1199).
+
 ## Context
 
 The backend and the contract identify the same shipment differently:
@@ -37,23 +42,24 @@ Current backend behaviour:
 
 **A dedicated mapping collection owns the identity, and the backend owns the keyspace.**
 
-1. **Storage.** `ShipmentChainId` (`src/modules/shipments/shipmentChainId.model.ts`, collection
-   `shipmentchainids`) holds one row per `(network, shipmentId)`:
+1. **Storage.** `ChainShipmentMapping` (`src/modules/shipments/chainShipmentMapping.model.ts`, collection
+   `chainshipmentmappings`) holds one linked row per `(network, shipmentId)`:
    `network ∈ {testnet, public}` (independent keyspaces), `shipmentId: ObjectId`,
    `chainShipmentId: string` — the canonical decimal `u64` (no leading zeros), exactly the encoding
    `UpdateStatusArgs.shipment_id` expects. The value shape is validated with `U64StringSchema` at the
    repository boundary and never re-declared, so it cannot drift from the spec.
-2. **Allocator.** `ShipmentChainIdSequence` (`shipmentChainIdSequence.model.ts`, collection
+2. **Allocator.** `ChainShipmentIdCounter` (`chainShipmentMapping.model.ts`, collection
    `shipmentchainidsequences`) is a monotonic counter keyed by `shipment_chain_id:<network>`, advanced
    with a single atomic `findOneAndUpdate(..., { $inc: { sequence: 1 } }, { upsert: true })`.
    It is deliberately not soft-deletable: resetting it would re-issue ids the contract already knows.
-3. **Ownership.** `src/modules/shipments/shipmentChainId.repo.ts` is the only writer. Consumers use
-   the `ShipmentChainIdRepository` interface (`read`, `allocate`) exposed as
-   `shipmentChainIdRepository`; the chain never allocates an id, and no module writes the collection
+3. **Ownership.** `src/modules/shipments/chainShipmentMapping.repo.ts` is the only writer. Consumers use
+   the `ChainShipmentMappingRepository` interface (`read`, `allocate`, `recordAnchor`,
+   `recordCreatedEvent`) exposed as `chainShipmentMappingRepository`; the chain never allocates an id, and no module writes the collection
    directly. Chain calls stay behind the `ChainAdapter` port (AGENTS.md §7).
 4. **Uniqueness.** Two unique indexes make the relation 1:1 and let the database — not application
    logic — arbitrate races:
-   - `{ network: 1, shipmentId: 1 }` unique — one `u64` per shipment per deployment.
+   - `{ network: 1, shipmentId: 1 }` unique — one `u64` per shipment per deployment. Partial, so
+     quarantined rows without a shipment are excluded.
    - `{ network: 1, chainShipmentId: 1 }` unique — one shipment per `u64` (collision backstop).
 5. **Creation ordering.** Validation → mapping row allocated → **first** chain write. Never the
    reverse: a shipment is never anchored/escrowed before its `u64` exists, and the same row is the
@@ -76,6 +82,23 @@ Current backend behaviour:
    (the `deletedAt` field exists only to satisfy the global model convention; no application path
    sets it). `read` therefore never allocates, and a shipment's id does not change across retries,
    restarts or reconciliation.
+
+### Consolidation (#1199)
+
+The indexer's `shipment_created` rows and the allocator's rows now share one collection. An indexed
+event is always stored, but it is only linked (`MAPPED`) when that is safe. It stays `QUARANTINED` when:
+
+- no shipment matches it yet (a replay links it later);
+- its id is not a `u64`, such as a hex ObjectId Symbol, which `update_status` cannot use;
+- its id already belongs to another shipment, or its shipment already has a different id.
+
+An event never re-points or renumbers an existing mapping. The allocator skips ids held by
+quarantined rows.
+
+`migrations/20261222000000-consolidate-chain-shipment-mappings.js` moves existing data. Allocated ids
+win every conflict because the backend has already used them on-chain. The old `shipmentchainids`
+collection is kept for rollback and can be dropped once the release is stable. Stop the API and
+workers, run the migration, then deploy: ids allocated while it runs may be missed.
 
 ### Failure modes
 

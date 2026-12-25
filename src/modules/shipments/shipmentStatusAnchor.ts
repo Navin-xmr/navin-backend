@@ -4,7 +4,7 @@ import type { ShipmentStatusName } from '../../shared/types/chain.js';
 import { buildCanonicalShipmentPayload, generateDataHash } from '../../shared/utils/crypto.js';
 import type { ShipmentStatus } from '../../shared/types/shipment.js';
 import { logger } from '../../shared/logger/logger.js';
-import { shipmentChainIdRepository } from './shipmentChainId.repo.js';
+import { chainShipmentMappingRepository } from './chainShipmentMapping.repo.js';
 import {
   CHAIN_STATUS_BY_SHIPMENT_STATUS,
   assertValidChainTransition,
@@ -40,7 +40,7 @@ export async function anchorShipmentStatus(
   const target = CHAIN_STATUS_BY_SHIPMENT_STATUS[input.status];
   if (!target) return null;
 
-  const mapping = await shipmentChainIdRepository.read({
+  const mapping = await chainShipmentMappingRepository.read({
     shipmentId: input.shipmentId,
     network: config.stellarNetwork,
   });

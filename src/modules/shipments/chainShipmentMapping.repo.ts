@@ -1,16 +1,19 @@
 import { Types } from 'mongoose';
 import { Shipment } from './shipments.model.js';
 import {
-  ShipmentChainId,
+  ChainShipmentIdCounter,
+  ChainShipmentMapping,
   type ChainNetwork,
-  type IShipmentChainId,
-} from './shipmentChainId.model.js';
-import { ShipmentChainIdSequence } from './shipmentChainIdSequence.model.js';
+  type IChainShipmentMapping,
+} from './chainShipmentMapping.model.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
 import { U64StringSchema } from '../../shared/types/chain.js';
+import type { ShipmentCreatedEvent } from '../../shared/types/chain.js';
+import { logger } from '../../shared/logger/logger.js';
+import { resolveShipmentCreatedMapping } from './chainShipmentMapping.js';
 
 /** One MongoDB shipment ↔ one on-chain `u64` shipment id, scoped to a deployment. */
-export interface ShipmentChainIdMapping {
+export interface ChainShipmentIdMapping {
   /** MongoDB `_id` of the shipment (24-char hex) — the backend identity. */
   shipmentId: string;
   /** Contract `u64` shipment id as a canonical decimal string (`UpdateStatusArgs.shipment_id`). */
@@ -26,16 +29,23 @@ export interface ShipmentChainIdMapping {
 }
 
 /** Where the shipment was anchored; recorded once the create transaction confirms. */
-export interface ShipmentChainIdAnchor {
+export interface ChainShipmentAnchor {
   contractId?: string;
   txHash: string;
   ledger: number;
 }
 
 /** Lookup key for the mapping — a mapping is 1:1 per `(network, shipmentId)`. */
-export interface ShipmentChainIdLookup {
+export interface ChainShipmentLookup {
   shipmentId: string;
   network: ChainNetwork;
+}
+
+/** Indexed `shipment_created` event plus the DB shipment it resolved to, if any. */
+export interface ChainShipmentCreatedInput {
+  network: ChainNetwork;
+  event: ShipmentCreatedEvent;
+  shipmentId: string | null;
 }
 
 /**
@@ -43,24 +53,30 @@ export interface ShipmentChainIdLookup {
  * `docs/adr-objectid-chain-shipment-id.md`). Callers depend on this interface,
  * never on the models or on the raw sequence.
  */
-export interface ShipmentChainIdRepository {
+export interface ChainShipmentMappingRepository {
   /** Existing mapping, or `null` when the shipment has no on-chain id yet. Never allocates. */
-  read(input: ShipmentChainIdLookup): Promise<ShipmentChainIdMapping | null>;
+  read(input: ChainShipmentLookup): Promise<ChainShipmentIdMapping | null>;
   /**
    * Idempotent read-or-allocate. Rejects with `ERR_SHIPMENT_NOT_FOUND` when the
    * shipment row is missing or soft-deleted, so an id is never minted for a
    * shipment that does not exist.
    */
-  allocate(input: ShipmentChainIdLookup): Promise<ShipmentChainIdMapping>;
+  allocate(input: ChainShipmentLookup): Promise<ChainShipmentIdMapping>;
   /**
    * Attach creation metadata to an existing mapping. The first anchor wins: a
    * mapping that already has a `txHash` is returned unchanged, so replays are
    * harmless. Rejects with `ERR_SHIPMENT_NOT_FOUND` when no mapping exists.
    */
   recordAnchor(
-    input: ShipmentChainIdLookup,
-    anchor: ShipmentChainIdAnchor
-  ): Promise<ShipmentChainIdMapping>;
+    input: ChainShipmentLookup,
+    anchor: ChainShipmentAnchor
+  ): Promise<ChainShipmentIdMapping>;
+  /**
+   * Persist an indexed `shipment_created` event. Idempotent, and never re-points
+   * or renumbers an existing mapping: anything that cannot be linked safely stays
+   * quarantined.
+   */
+  recordCreatedEvent(input: ChainShipmentCreatedInput): Promise<void>;
 }
 
 /** `chainShipmentId` collisions tolerated before allocation gives up. */
@@ -76,10 +92,10 @@ export const CHAIN_SHIPMENT_ID_SYMBOL_PREFIX = 'nv_';
 /** MongoDB duplicate-key error code. */
 const DUPLICATE_KEY_ERROR_CODE = 11000;
 
-type MappingFilter = Pick<IShipmentChainId, 'shipmentId' | 'network'>;
+type MappingFilter = { shipmentId: Types.ObjectId; network: ChainNetwork };
 type MappingFields = MappingFilter &
-  Pick<IShipmentChainId, 'chainShipmentId' | 'createdAt'> &
-  Partial<Pick<IShipmentChainId, 'contractId' | 'txHash' | 'ledger'>>;
+  Pick<IChainShipmentMapping, 'chainShipmentId' | 'createdAt'> &
+  Partial<Pick<IChainShipmentMapping, 'contractId' | 'txHash' | 'ledger'>>;
 
 function sequenceId(network: ChainNetwork): string {
   return `shipment_chain_id:${network}`;
@@ -93,9 +109,12 @@ function isDuplicateKeyError(error: unknown): boolean {
   );
 }
 
-function toMapping(doc: MappingFields): ShipmentChainIdMapping {
+function toMapping(
+  doc: Omit<MappingFields, 'shipmentId'>,
+  shipmentId: Types.ObjectId
+): ChainShipmentIdMapping {
   return {
-    shipmentId: doc.shipmentId.toString(),
+    shipmentId: shipmentId.toString(),
     chainShipmentId: doc.chainShipmentId,
     network: doc.network,
     allocatedAt: doc.createdAt.toISOString(),
@@ -113,7 +132,7 @@ function requireObjectId(shipmentId: string): Types.ObjectId {
 }
 
 /** Natural key of a mapping row: one u64 per shipment per deployment. */
-function mappingFilter(input: ShipmentChainIdLookup): MappingFilter {
+function mappingFilter(input: ChainShipmentLookup): MappingFilter {
   return { shipmentId: requireObjectId(input.shipmentId), network: input.network };
 }
 
@@ -123,7 +142,7 @@ function mappingFilter(input: ShipmentChainIdLookup): MappingFilter {
  * be unique, not contiguous.
  */
 async function reserveChainShipmentId(network: ChainNetwork): Promise<string> {
-  const counter = await ShipmentChainIdSequence.findOneAndUpdate(
+  const counter = await ChainShipmentIdCounter.findOneAndUpdate(
     { _id: sequenceId(network) },
     { $inc: { sequence: 1 } },
     { new: true, upsert: true }
@@ -137,28 +156,28 @@ async function reserveChainShipmentId(network: ChainNetwork): Promise<string> {
 }
 
 /** Existing mapping for a shipment, or `null`. Never allocates. */
-export async function readShipmentChainId(
-  input: ShipmentChainIdLookup
-): Promise<ShipmentChainIdMapping | null> {
+export async function readChainShipmentMapping(
+  input: ChainShipmentLookup
+): Promise<ChainShipmentIdMapping | null> {
   const filter = mappingFilter(input);
-  const doc = await ShipmentChainId.findOne(filter).lean<IShipmentChainId>();
-  return doc ? toMapping(doc) : null;
+  const doc = await ChainShipmentMapping.findOne(filter).lean<IChainShipmentMapping>();
+  return doc ? toMapping(doc, filter.shipmentId) : null;
 }
 
 /**
  * Read-or-allocate the on-chain `u64` shipment id. Safe to call repeatedly and
  * concurrently: the first caller wins, every other caller reads the winner back.
  */
-export async function allocateShipmentChainId(
-  input: ShipmentChainIdLookup
-): Promise<ShipmentChainIdMapping> {
+export async function allocateChainShipmentMapping(
+  input: ChainShipmentLookup
+): Promise<ChainShipmentIdMapping> {
   const filter = mappingFilter(input);
 
   // Creation ordering: the mapping is written before the first chain call, and an
   // existing mapping is always reused — never re-allocated, never renumbered.
-  const existing = await ShipmentChainId.findOne(filter).lean<IShipmentChainId>();
+  const existing = await ChainShipmentMapping.findOne(filter).lean<IChainShipmentMapping>();
   if (existing) {
-    return toMapping(existing);
+    return toMapping(existing, filter.shipmentId);
   }
 
   // "Mapping requested for a shipment that does not exist": refuse rather than mint
@@ -173,20 +192,25 @@ export async function allocateShipmentChainId(
 
   for (let attempt = 0; attempt < MAX_ALLOCATION_ATTEMPTS; attempt += 1) {
     const chainShipmentId = await reserveChainShipmentId(input.network);
-    const payload = { shipmentId: filter.shipmentId, chainShipmentId, network: input.network };
+    const payload = {
+      shipmentId: filter.shipmentId,
+      chainShipmentId,
+      network: input.network,
+      status: 'MAPPED' as const,
+    };
 
     try {
-      const created = await ShipmentChainId.create(payload);
-      return toMapping(created);
+      const created = await ChainShipmentMapping.create(payload);
+      return toMapping(created, filter.shipmentId);
     } catch (error) {
       if (!isDuplicateKeyError(error)) {
         throw error;
       }
 
       // A concurrent allocator won the (network, shipmentId) slot — adopt its id.
-      const winner = await ShipmentChainId.findOne(filter).lean<IShipmentChainId>();
+      const winner = await ChainShipmentMapping.findOne(filter).lean<IChainShipmentMapping>();
       if (winner) {
-        return toMapping(winner);
+        return toMapping(winner, filter.shipmentId);
       }
 
       // Otherwise the reserved value already belongs to another shipment: retry.
@@ -200,12 +224,12 @@ export async function allocateShipmentChainId(
  * Record where a shipment was anchored. Conditional on `txHash` being unset, so
  * two racing workers cannot overwrite each other and a replay never rewrites history.
  */
-export async function recordShipmentChainAnchor(
-  input: ShipmentChainIdLookup,
-  anchor: ShipmentChainIdAnchor
-): Promise<ShipmentChainIdMapping> {
+export async function recordChainShipmentAnchor(
+  input: ChainShipmentLookup,
+  anchor: ChainShipmentAnchor
+): Promise<ChainShipmentIdMapping> {
   const filter = mappingFilter(input);
-  const updated = await ShipmentChainId.findOneAndUpdate(
+  const updated = await ChainShipmentMapping.findOneAndUpdate(
     { ...filter, txHash: { $exists: false } },
     {
       $set: {
@@ -215,18 +239,82 @@ export async function recordShipmentChainAnchor(
       },
     },
     { new: true }
-  ).lean<IShipmentChainId>();
+  ).lean<IChainShipmentMapping>();
   if (updated) {
-    return toMapping(updated);
+    return toMapping(updated, filter.shipmentId);
   }
 
-  const current = await ShipmentChainId.findOne(filter).lean<IShipmentChainId>();
+  const current = await ChainShipmentMapping.findOne(filter).lean<IChainShipmentMapping>();
   if (!current) {
     throw new AppError(404, 'Shipment has no on-chain id', ErrorCodes.SHIPMENT_NOT_FOUND, {
       shipmentId: input.shipmentId,
     });
   }
-  return toMapping(current);
+  return toMapping(current, filter.shipmentId);
+}
+
+/**
+ * Store the event, then link it to its shipment when that is safe. An event is left
+ * quarantined when its id is not a `u64` (a legacy Symbol would be unusable for
+ * `update_status`), when the id already belongs to another shipment, or when the
+ * shipment already has a different id.
+ */
+export async function recordShipmentCreatedEvent(input: ChainShipmentCreatedInput): Promise<void> {
+  const { event, network } = input;
+  const { chainShipmentId, sender, receiver, dataHash, shipmentId } = resolveShipmentCreatedMapping(
+    event,
+    input.shipmentId ? { id: input.shipmentId } : null
+  );
+
+  await ChainShipmentMapping.updateOne(
+    { network, chainShipmentId },
+    {
+      $setOnInsert: {
+        network,
+        chainShipmentId,
+        shipmentId: null,
+        contractId: event.contract_id,
+        sender,
+        receiver,
+        dataHash,
+        txHash: event.tx_hash,
+        ledger: event.ledger,
+        status: 'QUARANTINED',
+      },
+    },
+    { upsert: true }
+  );
+
+  if (!shipmentId) return;
+
+  if (!U64StringSchema.safeParse(chainShipmentId).success) {
+    logger.info(
+      { chainShipmentId, shipmentId, network },
+      'shipment_created id is not a u64; event kept quarantined'
+    );
+    return;
+  }
+
+  const target = requireObjectId(shipmentId);
+  let linked = false;
+  try {
+    const result = await ChainShipmentMapping.updateOne(
+      { network, chainShipmentId, shipmentId: { $in: [null, target] } },
+      { $set: { shipmentId: target, status: 'MAPPED', sender, receiver, dataHash } }
+    );
+    linked = result.matchedCount === 1;
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) {
+      throw error;
+    }
+  }
+
+  if (!linked) {
+    logger.error(
+      { chainShipmentId, shipmentId, network, txHash: event.tx_hash },
+      'shipment_created conflicts with an existing on-chain id mapping; not linked'
+    );
+  }
 }
 
 /**
@@ -243,8 +331,9 @@ export function chainShipmentIdSymbol(chainShipmentId: string): string {
 }
 
 /** Injectable binding of the mapping repository. */
-export const shipmentChainIdRepository: ShipmentChainIdRepository = {
-  read: readShipmentChainId,
-  allocate: allocateShipmentChainId,
-  recordAnchor: recordShipmentChainAnchor,
+export const chainShipmentMappingRepository: ChainShipmentMappingRepository = {
+  read: readChainShipmentMapping,
+  allocate: allocateChainShipmentMapping,
+  recordAnchor: recordChainShipmentAnchor,
+  recordCreatedEvent: recordShipmentCreatedEvent,
 };

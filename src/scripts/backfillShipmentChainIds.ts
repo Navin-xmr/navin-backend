@@ -14,8 +14,8 @@ import { config } from '../config/index.js';
 import { connectMongo, disconnectMongo } from '../infra/mongo/connection.js';
 import { logger } from '../shared/logger/logger.js';
 import { Shipment } from '../modules/shipments/shipments.model.js';
-import { shipmentChainIdRepository } from '../modules/shipments/shipmentChainId.repo.js';
-import type { ChainNetwork } from '../modules/shipments/shipmentChainId.model.js';
+import { chainShipmentMappingRepository } from '../modules/shipments/chainShipmentMapping.repo.js';
+import type { ChainNetwork } from '../modules/shipments/chainShipmentMapping.model.js';
 
 export interface BackfillSummary {
   mode: 'report' | 'apply';
@@ -57,7 +57,7 @@ export async function backfillShipmentChainIds(options: {
     summary.scanned += 1;
     const lookup = { shipmentId: shipment._id.toString(), network };
     try {
-      const existing = await shipmentChainIdRepository.read(lookup);
+      const existing = await chainShipmentMappingRepository.read(lookup);
       if (existing?.txHash) {
         summary.alreadyMapped += 1;
         continue;
@@ -66,10 +66,10 @@ export async function backfillShipmentChainIds(options: {
       summary.shipmentIds.push(lookup.shipmentId);
       if (!options.apply) continue;
 
-      await shipmentChainIdRepository.allocate(lookup);
+      await chainShipmentMappingRepository.allocate(lookup);
       const outbox = shipment.chainOutbox;
       if (outbox?.txHash && outbox.ledger !== undefined) {
-        await shipmentChainIdRepository.recordAnchor(lookup, {
+        await chainShipmentMappingRepository.recordAnchor(lookup, {
           contractId: config.escrowContractId,
           txHash: outbox.txHash,
           ledger: outbox.ledger,

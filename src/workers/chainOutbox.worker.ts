@@ -14,7 +14,7 @@ import { generateDataHash } from '../shared/utils/crypto.js';
 import { logger } from '../shared/logger/logger.js';
 import { connectMongo, disconnectMongo } from '../infra/mongo/connection.js';
 import { config } from '../config/index.js';
-import { shipmentChainIdRepository } from '../modules/shipments/shipmentChainId.repo.js';
+import { chainShipmentMappingRepository } from '../modules/shipments/chainShipmentMapping.repo.js';
 
 const MAX_ATTEMPTS = 5;
 const BACKOFF_MS = 2000;
@@ -108,8 +108,8 @@ export async function processCreateShipmentOutbox(batchSize = 10): Promise<numbe
       // already anchored, so a mapping failure must not trigger a re-anchor.
       try {
         const lookup = { shipmentId: shipment._id.toString(), network: config.stellarNetwork };
-        await shipmentChainIdRepository.allocate(lookup);
-        await shipmentChainIdRepository.recordAnchor(lookup, {
+        await chainShipmentMappingRepository.allocate(lookup);
+        await chainShipmentMappingRepository.recordAnchor(lookup, {
           contractId: config.escrowContractId,
           txHash: receipt.txHash,
           ledger: receipt.ledger,

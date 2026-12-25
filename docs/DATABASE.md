@@ -91,6 +91,7 @@ Schema migrations are handled by [migrate-mongo](https://www.npmjs.com/package/m
 | `20260927000001-ledger-canonical-milestone-event.js` | Unifies `eventType`/`milestoneEvent` fields on `ledgerblocks`. |
 | `20261124000000-add-ledger-idempotency-key-index.js` | Unique partial index on `ledgerblocks.idempotencyKey` enforcing database-layer deduplication (P13-02). |
 | `20261219000000-backfill-ledger-contract-schema.js` | Marks rows without a schema version as legacy v1; fills missing `contractId` only from configured `ESCROW_CONTRACT_ID`. The configured ID must represent the historical deployment for these rows; otherwise leave it unset. Rollback removes only migration-marked values. |
+| `20261222000000-consolidate-chain-shipment-mappings.js` | Merges `shipmentchainids` into `chainshipmentmappings` and adds per-network unique indexes (#1199). Stop the API and workers first, and set `STELLAR_NETWORK` to the network the existing indexed rows came from. Keeps `shipmentchainids` for rollback. |
 
 ---
 
