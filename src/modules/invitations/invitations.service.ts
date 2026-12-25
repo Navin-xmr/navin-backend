@@ -382,7 +382,7 @@ export async function acceptInvitationWithPassword(input: AcceptInvitationBody) 
     email: invitation.email,
     name: input.name,
     passwordHash,
-    role: invitation.role,
+    role: invitation.role as UserRole,
     organizationId: invitation.organizationId,
   });
 

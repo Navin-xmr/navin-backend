@@ -38,7 +38,7 @@ export async function registerUser(input: {
     email: input.email,
     name: input.name,
     passwordHash: lockedHash,
-    role: input.role ?? UserRole.VIEWER,
+    role: (input.role ?? UserRole.VIEWER) as UserRole,
     organizationId: input.organizationId,
   });
 }
@@ -62,7 +62,7 @@ export async function createTeamMember(input: {
 
   // SECURITY: [Unauthorized Password Bypass] — This prevents authentication prior to invitation completion by setting a cryptographically random, high-entropy placeholder string as the bcrypt hash, which is impossible to guess or match.
   const lockedHash = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
-  const role = input.role || UserRole.VIEWER;
+  const role = (input.role || UserRole.VIEWER) as UserRole;
 
   // Force override organizationId from caller's JWT context
   const user = await createUser({

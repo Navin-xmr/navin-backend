@@ -43,6 +43,7 @@ export interface IAnomaly {
   resolvedAt?: Date;
   resolvedBy?: string;
   resolutionNote?: string;
+  deletedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

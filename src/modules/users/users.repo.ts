@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { UserModel } from './users.model.js';
+import { UserRole } from '../../shared/constants/index.js';
 import type { IUser } from '../../shared/types/user.js';
 import { offsetSkip, paginateCursor } from '../../shared/utils/pagination.js';
 import { escapeRegex } from '../../shared/utils/regex.js';
@@ -20,7 +21,7 @@ export async function createUser(input: {
   email: string;
   name: string;
   passwordHash?: string;
-  role?: string;
+  role?: UserRole;
   organizationId?: string;
   walletAddress?: string;
 }) {

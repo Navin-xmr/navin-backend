@@ -56,7 +56,7 @@ export async function findInvitationsByOrganizationId(
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit + 1)
       .lean(),
-    InvitationModel.countDocuments({ organizationId: new Types.ObjectId(organizationId) }),
+    InvitationModel.countDocuments({ organizationId }),
   ]);
 
   const hasMore = data.length > limit;

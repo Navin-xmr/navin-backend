@@ -79,7 +79,7 @@ export async function confirmAnchoredTelemetry(
       }
 
       const result = await Telemetry.updateOne(
-        { _id: doc._id, anchorStatus: TelemetryAnchorStatus.ANCHORED },
+        { _id: String(doc._id), anchorStatus: TelemetryAnchorStatus.ANCHORED },
         {
           $set: {
             anchorStatus: TelemetryAnchorStatus.VERIFIED,

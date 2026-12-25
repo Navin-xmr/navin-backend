@@ -3,7 +3,7 @@ import { NotificationModel, type INotification } from './notifications.model.js'
 import { offsetSkip } from '../../shared/utils/pagination.js';
 import { escapeRegex } from '../../shared/utils/regex.js';
 import type { GetNotificationsQuery } from './notifications.validation.js';
-import type { FilterQuery } from 'mongoose';
+import type { QueryFilter } from 'mongoose';
 
 export interface NotificationsListResult {
   data: INotification[];
@@ -24,7 +24,7 @@ export async function getNotificationsService(
 ): Promise<NotificationsListResult> {
   const { page, limit, type, q } = query;
 
-  const filter: FilterQuery<INotification> = { userId };
+  const filter: QueryFilter<INotification> = { userId };
 
   if (type) {
     filter.type = type;

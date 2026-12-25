@@ -164,7 +164,7 @@ export async function allocateShipmentChainId(
   // "Mapping requested for a shipment that does not exist": refuse rather than mint
   // an id that could later be attached to a different shipment. Soft-deleted rows
   // are excluded by the model's pre-hooks, so they count as missing here too.
-  const shipment = await Shipment.findOne({ _id: filter.shipmentId }).lean();
+  const shipment = await Shipment.findOne({ _id: input.shipmentId }).lean();
   if (!shipment) {
     throw new AppError(404, 'Shipment not found', ErrorCodes.SHIPMENT_NOT_FOUND, {
       shipmentId: input.shipmentId,

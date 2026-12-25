@@ -1,5 +1,5 @@
 import { isValidObjectId, Types } from 'mongoose';
-import type { FilterQuery, PipelineStage } from 'mongoose';
+import type { QueryFilter, PipelineStage } from 'mongoose';
 import { Anomaly } from './anomaly.model.js';
 import { Telemetry } from '../telemetry/telemetry.model.js';
 import { AppError, ErrorCodes } from '../../shared/http/errors.js';
@@ -186,7 +186,7 @@ export async function getAnomaliesService(params: {
   resolved?: boolean;
 }) {
   const { cursor, limit, shipmentId, severity, type, resolved } = params;
-  const query: FilterQuery<unknown> = {};
+  const query: QueryFilter<unknown> = {};
 
   if (shipmentId) query.shipmentId = shipmentId;
   if (severity) query.severity = severity;

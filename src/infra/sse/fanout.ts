@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { Shipment } from '../../modules/shipments/shipments.model.js';
 import { UserModel } from '../../modules/users/users.model.js';
 import { publishToUser } from './sseHub.js';
@@ -42,7 +41,7 @@ export async function getUserIdsForShipment(shipmentId: string): Promise<string[
   }
 
   const users = await UserModel.find({
-    organizationId: { $in: orgIds.map(id => new Types.ObjectId(id)) },
+    organizationId: { $in: orgIds },
   })
     .select({ _id: 1 })
     .lean<{ _id: { toString: () => string } }[]>();
