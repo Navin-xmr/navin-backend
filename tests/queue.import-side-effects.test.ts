@@ -22,7 +22,6 @@ const originalEnv = {
 
 const PRODUCER_MODULES = [
   '../src/infra/redis/queue.js',
-  '../src/services/chain-alerts.js',
   '../src/modules/payments/payments.reconciliation.js',
   '../src/modules/payments/payments.controller.js',
   '../src/modules/anomaly/anomaly.service.js',

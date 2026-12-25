@@ -13,15 +13,7 @@ type ChainWebhookDeadLetterQueueLike = Pick<Queue<ChainWebhookDeadLetterData>, '
 /** Every job shape carried by `alert_queue` and consumed by `alert.worker.ts`. */
 export type AlertPayload =
   | {
-      type:
-        | 'ANOMALY'
-        | 'STATUS_CHANGE'
-        | 'CHAIN_SUBMISSION_FAILURES'
-        | 'CHAIN_SPEC_DRIFT'
-        | 'CHAIN_INDEXER_STALLED'
-        | 'CHAIN_RECONCILIATION_MISMATCH'
-        | 'CHAIN_LOW_BALANCE'
-        | 'CHAIN_DEAD_LETTER_GROWTH';
+      type: 'ANOMALY' | 'STATUS_CHANGE';
       message: string;
       shipmentId: string;
     }
