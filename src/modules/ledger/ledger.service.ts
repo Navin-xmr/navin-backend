@@ -62,7 +62,7 @@ async function findOrganizationShipmentIds(
   shipmentId?: string | Types.ObjectId
 ): Promise<string[]> {
   return Shipment.distinct('_id', {
-    ...(shipmentId && { _id: shipmentId }),
+    ...(shipmentId && { _id: shipmentId.toString() }),
     $or: [{ enterpriseId: organizationId }, { logisticsId: organizationId }],
   });
 }

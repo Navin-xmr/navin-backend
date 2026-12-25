@@ -107,7 +107,7 @@ export async function getLedgerBlocks(filters?: {
 
   const query = {
     ...baseQuery,
-    ...(filters?.cursor && { _id: { $lt: new Types.ObjectId(filters.cursor) } }),
+    ...(filters?.cursor && { _id: { $lt: filters.cursor } }),
   };
 
   const [data, total] = await Promise.all([
